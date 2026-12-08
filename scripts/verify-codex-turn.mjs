@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 /**
- * Lightweight objective verification gate for Codex subagent turns (v2.1).
+ * Lightweight objective verification gate for Codex subagent turns (v2.2).
  * Checks changed code vs. test file ratio (preferring --touched-files over
- * full git status), enforces --read-only when requested, runs an optional exact
- * acceptance command, and trips session circuit breaker only on failing rounds.
+ * full git status), enforces --read-only when requested, scans added lines for
+ * --forbid-pattern violations (e.g. hidden try-catch wrappers), runs an
+ * optional exact acceptance command, and trips session circuit breaker only on
+ * failing rounds.
  *
  * Exit codes:
  *   0 -> PASS
@@ -27,6 +29,7 @@ Options:
   --mode <A|B>             A = implement/refactor (strict), B = debug/hotfix/audit (default: A)
   --touched-files <csv>    Comma-separated files touched in THIS turn (skips full git status; pass "" for 0 files)
   --read-only              Fail if any file was touched/changed (ideal for read-only audits)
+  --forbid-pattern <regex> Fail if added/new non-test code lines match <regex> (repeatable)
   --cmd "<command>"        Optional exact acceptance command to execute and verify
   --max-test-ratio <0..1>  Max allowed ratio of test files among changed files (default: 0.5 in Mode A, off in Mode B/--read-only)
   --min-code-files <n>     Minimum non-test files required (default: 1 in Mode A, 0 in Mode B/--read-only)
@@ -47,6 +50,7 @@ function parseArgs(argv) {
     mode: 'A',
     touchedFiles: null,
     readOnly: false,
+    forbidPatterns: [],
     cmd: null,
     maxTestRatio: undefined,
     minCodeFiles: undefined,
@@ -93,6 +97,15 @@ function parseArgs(argv) {
       case '--read-only':
         opts.readOnly = true;
         break;
+      case '--forbid-pattern': {
+        const raw = next();
+        try {
+          opts.forbidPatterns.push({ raw, regex: new RegExp(raw) });
+        } catch (err) {
+          throw new Error(`Invalid regex for --forbid-pattern "${raw}": ${err instanceof Error ? err.message : String(err)}`);
+        }
+        break;
+      }
       case '--cmd':
         opts.cmd = next();
         break;
@@ -212,6 +225,57 @@ function inspectChanges(opts) {
   }
 }
 
+function getAddedLinesForFile(cwd, relPath, gitAvailable) {
+  const fullPath = path.resolve(cwd, relPath);
+  if (!fs.existsSync(fullPath) || fs.statSync(fullPath).isDirectory()) {
+    return [];
+  }
+
+  if (gitAvailable) {
+    const trackedRes = spawnSync('git', ['ls-files', '--', relPath], {
+      cwd,
+      encoding: 'utf8',
+    });
+    const isTracked = trackedRes.status === 0 && trackedRes.stdout.trim().length > 0;
+    if (isTracked) {
+      const diffRes = spawnSync('git', ['diff', '--unified=0', 'HEAD', '--', relPath], {
+        cwd,
+        encoding: 'utf8',
+      });
+      if (diffRes.status === 0) {
+        return diffRes.stdout
+          .split(/\r?\n/)
+          .filter((line) => line.startsWith('+') && !line.startsWith('+++'))
+          .map((line) => line.slice(1));
+      }
+    }
+  }
+
+  return fs.readFileSync(fullPath, 'utf8').split(/\r?\n/);
+}
+
+function scanForbiddenPatterns(cwd, codeFiles, patterns, gitAvailable) {
+  if (patterns.length === 0 || codeFiles.length === 0) {
+    return [];
+  }
+
+  const matches = [];
+  for (const file of codeFiles) {
+    const lines = getAddedLinesForFile(cwd, file, gitAvailable);
+    for (const { raw, regex } of patterns) {
+      const hit = lines.find((line) => regex.test(line));
+      if (hit !== undefined) {
+        matches.push({
+          file,
+          pattern: raw,
+          sample: hit.trim().slice(0, 120),
+        });
+      }
+    }
+  }
+  return matches;
+}
+
 function runAcceptanceCommand(cmd, cwd) {
   const res = spawnSync(cmd, { cwd, shell: true, encoding: 'utf8' });
   return {
@@ -264,6 +328,16 @@ function main() {
     }
   }
 
+  const forbiddenMatches = scanForbiddenPatterns(
+    opts.cwd,
+    changeInfo.codeFiles,
+    opts.forbidPatterns,
+    changeInfo.gitAvailable,
+  );
+  for (const m of forbiddenMatches) {
+    reasons.push(`Forbidden pattern /${m.pattern}/ matched in ${m.file}: ${m.sample}`);
+  }
+
   let cmdResult = null;
   if (opts.cmd) {
     cmdResult = runAcceptanceCommand(opts.cmd, opts.cwd);
@@ -313,6 +387,7 @@ function main() {
       maxTestRatio: opts.maxTestRatio,
       minCodeFiles: opts.minCodeFiles,
     },
+    forbiddenMatches,
     acceptance: cmdResult,
     reasons,
   };
