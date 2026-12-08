@@ -115,19 +115,22 @@ description: >-
 若仓库安装了配套校验脚本 `scripts/verify-codex-turn.mjs`（或等价 hook），每次 Codex 返回后**直接执行一次**：
 
 ```bash
-# Mode A 示例（自动统计非测试文件数、测试文件占比、跑精确验收命令、记录 session 返工轮次）：
-node scripts/verify-codex-turn.mjs --cwd "<项目目录>" --mode A --cmd "<精确验收命令>" --session "<sessionId>" --max-rounds 3
+# Mode A 示例（优先传 --touched-files 精准统计本轮改动，防止工作区旧改动蒙混过关）：
+node scripts/verify-codex-turn.mjs --cwd "<项目目录>" --mode A --touched-files "<文件1,文件2>" --cmd "<精确验收命令>" --session "<sessionId>" --max-rounds 3
 
-# Mode B 示例（放行最小 Diff 与回归测试，仅校验命令通过率与轮次）：
-node scripts/verify-codex-turn.mjs --cwd "<项目目录>" --mode B --cmd "<精确验证命令>" --session "<sessionId>" --max-rounds 3
+# Mode B 热修示例（放行最小 Diff 与回归测试，重点校验命令与轮次熔断）：
+node scripts/verify-codex-turn.mjs --cwd "<项目目录>" --mode B --touched-files "<文件1>" --cmd "<精确验证命令>" --session "<sessionId>" --max-rounds 3
+
+# Mode B 纯只读审计示例（加 --read-only，只要改动任何文件即拦截 REWORK）：
+node scripts/verify-codex-turn.mjs --cwd "<项目目录>" --mode B --read-only --touched-files "<文件列表或空串>" --session "<sessionId>" --max-rounds 3
 ```
 
 脚本返回 JSON 结论与退出码：
-- `0` (`PASS`) → 客观指标达标，再快速目检一次 Batch 清单后即可交付。
-- `2` (`REWORK`) → 自动拦截（命令失败 / Mode A 未改动主线代码 / 测试文件占比超 `--max-test-ratio`），直接按第 6 节打回。
-- `3` (`FRESH_SESSION_REQUIRED`) → 触发 `CIRCUIT_BREAKER_OPEN`（已超 `--max-rounds`），**立即停用旧会话**，新开干净会话继续。
+- `0` (`PASS`) → 客观指标达标（**包括最后一轮恰好修绿的情况也会直接放行**），快速目检 Batch 清单后即可交付。
+- `2` (`REWORK`) → 自动拦截（命令失败 / Mode A 未改动主线代码 / 测试文件占比超 `--max-test-ratio` / `--read-only` 下发生误改，且当前 `rounds < max-rounds`），直接按第 6 节打回。
+- `3` (`FRESH_SESSION_REQUIRED`) → 校验未通过且当前 `rounds >= max-rounds`（触发 `CIRCUIT_BREAKER_OPEN`），**立刻停用旧会话节省下一轮无效调用**，新开干净会话继续。
 
-*(若目标环境无 Node 或未挂载脚本，主 Agent 必须手动核对 `git status` / `touchedFiles`、Batch 落盘情况与验收命令真实退出码，效果等价。)*
+*(不传 `--touched-files` 时自动回退到全仓 `git status`；若目标环境无 Node，主 Agent 必须手动核对本轮 `touchedFiles` 与验收命令真实退出码，效果等价。)*
 
 ### 5.2 四分支闭环决策
 1. **全部 Batch 落盘 + 风格一致 + 门禁全绿 (`PASS`)** → 主 Agent 复核关键细节后向用户交付。

@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 /**
- * Lightweight objective verification gate for Codex subagent turns.
- * Checks changed code vs. test file ratio, runs an optional exact acceptance
- * command, and tracks resume round counts for session circuit breaking.
+ * Lightweight objective verification gate for Codex subagent turns (v2.1).
+ * Checks changed code vs. test file ratio (preferring --touched-files over
+ * full git status), enforces --read-only when requested, runs an optional exact
+ * acceptance command, and trips session circuit breaker only on failing rounds.
  *
  * Exit codes:
  *   0 -> PASS
- *   2 -> REWORK (gate condition failed)
- *   3 -> FRESH_SESSION_REQUIRED (resume round limit exceeded)
+ *   2 -> REWORK (gate condition failed, rounds < max-rounds)
+ *   3 -> FRESH_SESSION_REQUIRED (gate failed and rounds >= max-rounds)
  */
 
 import { execSync, spawnSync } from 'node:child_process';
@@ -24,24 +25,28 @@ function printHelp() {
 Options:
   --cwd <path>             Target repository directory (default: current directory)
   --mode <A|B>             A = implement/refactor (strict), B = debug/hotfix/audit (default: A)
+  --touched-files <csv>    Comma-separated files touched in THIS turn (skips full git status; pass "" for 0 files)
+  --read-only              Fail if any file was touched/changed (ideal for read-only audits)
   --cmd "<command>"        Optional exact acceptance command to execute and verify
-  --max-test-ratio <0..1>  Max allowed ratio of test files among changed files (default: 0.5 in Mode A, off in Mode B)
-  --min-code-files <n>     Minimum non-test files required in git status (default: 1 in Mode A, 0 in Mode B)
+  --max-test-ratio <0..1>  Max allowed ratio of test files among changed files (default: 0.5 in Mode A, off in Mode B/--read-only)
+  --min-code-files <n>     Minimum non-test files required (default: 1 in Mode A, 0 in Mode B/--read-only)
   --session <id>           Session ID to track rework rounds against --max-rounds
-  --max-rounds <n>         Max rounds before requiring a fresh session (default: 3)
+  --max-rounds <n>         Fail threshold for triggering FRESH_SESSION_REQUIRED (default: 3)
   --reset-session <id>     Clear stored round counter for a session ID and exit
   --help                   Show this help message
 
 Exit codes:
-  0  PASS
-  2  REWORK (acceptance command failed, no non-test changes in Mode A, or test ratio exceeded)
-  3  FRESH_SESSION_REQUIRED (session round exceeded --max-rounds; start a clean session)`);
+  0  PASS (including passing on the final allowed round)
+  2  REWORK (gate condition failed before reaching --max-rounds)
+  3  FRESH_SESSION_REQUIRED (gate failed with rounds >= --max-rounds; start a clean session)`);
 }
 
 function parseArgs(argv) {
   const opts = {
     cwd: process.cwd(),
     mode: 'A',
+    touchedFiles: null,
+    readOnly: false,
     cmd: null,
     maxTestRatio: undefined,
     minCodeFiles: undefined,
@@ -77,6 +82,17 @@ function parseArgs(argv) {
         opts.mode = m;
         break;
       }
+      case '--touched-files': {
+        const items = next()
+          .split(',')
+          .map((item) => item.trim().replace(/\\/g, '/'))
+          .filter((item) => item.length > 0);
+        opts.touchedFiles = [...new Set([...(opts.touchedFiles ?? []), ...items])];
+        break;
+      }
+      case '--read-only':
+        opts.readOnly = true;
+        break;
       case '--cmd':
         opts.cmd = next();
         break;
@@ -116,10 +132,10 @@ function parseArgs(argv) {
   }
 
   if (opts.maxTestRatio === undefined) {
-    opts.maxTestRatio = opts.mode === 'A' ? 0.5 : null;
+    opts.maxTestRatio = opts.mode === 'A' && !opts.readOnly ? 0.5 : null;
   }
   if (opts.minCodeFiles === undefined) {
-    opts.minCodeFiles = opts.mode === 'A' ? 1 : 0;
+    opts.minCodeFiles = opts.mode === 'A' && !opts.readOnly ? 1 : 0;
   }
   return opts;
 }
@@ -148,10 +164,27 @@ function bumpSessionRound(sessionId) {
   return next;
 }
 
-function inspectGitChanges(cwd) {
+function classifyFiles(files, source, extra = {}) {
+  const unique = [...new Set(files)];
+  const testFiles = unique.filter((f) => TEST_FILE_RE.test(f));
+  const codeFiles = unique.filter((f) => !TEST_FILE_RE.test(f));
+  return {
+    source,
+    ...extra,
+    totalChanged: unique.length,
+    codeFiles,
+    testFiles,
+  };
+}
+
+function inspectChanges(opts) {
+  if (opts.touchedFiles !== null) {
+    return classifyFiles(opts.touchedFiles, 'touched-files', { gitAvailable: true });
+  }
+
   try {
     const raw = execSync('git status --porcelain=v1 -uall', {
-      cwd,
+      cwd: opts.cwd,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -166,12 +199,10 @@ function inspectGitChanges(cwd) {
         return p.replace(/\\/g, '/');
       });
 
-    const unique = [...new Set(files)];
-    const testFiles = unique.filter((f) => TEST_FILE_RE.test(f));
-    const codeFiles = unique.filter((f) => !TEST_FILE_RE.test(f));
-    return { gitAvailable: true, totalChanged: unique.length, codeFiles, testFiles };
+    return classifyFiles(files, 'git-status', { gitAvailable: true });
   } catch (err) {
     return {
+      source: 'git-status',
       gitAvailable: false,
       error: err instanceof Error ? err.message : String(err),
       totalChanged: 0,
@@ -215,37 +246,21 @@ function main() {
   }
 
   const reasons = [];
-  let verdict = 'PASS';
-  let exitCode = 0;
-
-  let sessionInfo = null;
-  if (opts.session) {
-    const rounds = bumpSessionRound(opts.session);
-    const circuitBreakerOpen = rounds > opts.maxRounds;
-    sessionInfo = {
-      sessionId: opts.session,
-      rounds,
-      maxRounds: opts.maxRounds,
-      status: circuitBreakerOpen ? 'CIRCUIT_BREAKER_OPEN' : 'OK',
-    };
-    if (circuitBreakerOpen) {
-      verdict = 'FRESH_SESSION_REQUIRED';
-      exitCode = 3;
-      reasons.push(`Session "${opts.session}" reached round ${rounds} (> max-rounds ${opts.maxRounds}); start a fresh session.`);
-    }
-  }
-
-  const gitInfo = inspectGitChanges(opts.cwd);
-  const testRatio = gitInfo.totalChanged > 0
-    ? Number((gitInfo.testFiles.length / gitInfo.totalChanged).toFixed(3))
+  const changeInfo = inspectChanges(opts);
+  const testRatio = changeInfo.totalChanged > 0
+    ? Number((changeInfo.testFiles.length / changeInfo.totalChanged).toFixed(3))
     : 0;
 
-  if (gitInfo.gitAvailable) {
-    if (gitInfo.codeFiles.length < opts.minCodeFiles) {
-      reasons.push(`Non-test file count ${gitInfo.codeFiles.length} < min-code-files ${opts.minCodeFiles} (Mode ${opts.mode}).`);
+  if (changeInfo.source === 'touched-files' || changeInfo.gitAvailable) {
+    if (opts.readOnly && changeInfo.totalChanged > 0) {
+      const allFiles = [...changeInfo.codeFiles, ...changeInfo.testFiles];
+      reasons.push(`Read-only mode violated: ${changeInfo.totalChanged} file(s) changed (${allFiles.join(', ')}).`);
     }
-    if (opts.maxTestRatio !== null && gitInfo.totalChanged > 0 && testRatio > opts.maxTestRatio) {
-      reasons.push(`Test file ratio ${testRatio} (${gitInfo.testFiles.length}/${gitInfo.totalChanged}) exceeds max-test-ratio ${opts.maxTestRatio}.`);
+    if (changeInfo.codeFiles.length < opts.minCodeFiles) {
+      reasons.push(`Non-test file count ${changeInfo.codeFiles.length} < min-code-files ${opts.minCodeFiles} (Mode ${opts.mode}).`);
+    }
+    if (opts.maxTestRatio !== null && changeInfo.totalChanged > 0 && testRatio > opts.maxTestRatio) {
+      reasons.push(`Test file ratio ${testRatio} (${changeInfo.testFiles.length}/${changeInfo.totalChanged}) exceeds max-test-ratio ${opts.maxTestRatio}.`);
     }
   }
 
@@ -257,7 +272,31 @@ function main() {
     }
   }
 
-  if (verdict === 'PASS' && reasons.length > 0) {
+  let sessionInfo = null;
+  let verdict = 'PASS';
+  let exitCode = 0;
+
+  if (opts.session) {
+    const rounds = bumpSessionRound(opts.session);
+    sessionInfo = {
+      sessionId: opts.session,
+      rounds,
+      maxRounds: opts.maxRounds,
+      status: 'OK',
+    };
+
+    if (reasons.length > 0) {
+      if (rounds >= opts.maxRounds) {
+        sessionInfo.status = 'CIRCUIT_BREAKER_OPEN';
+        verdict = 'FRESH_SESSION_REQUIRED';
+        exitCode = 3;
+        reasons.push(`Session "${opts.session}" failed on round ${rounds} (>= max-rounds ${opts.maxRounds}); start a fresh session.`);
+      } else {
+        verdict = 'REWORK';
+        exitCode = 2;
+      }
+    }
+  } else if (reasons.length > 0) {
     verdict = 'REWORK';
     exitCode = 2;
   }
@@ -265,10 +304,11 @@ function main() {
   const report = {
     verdict,
     mode: opts.mode,
+    readOnly: opts.readOnly,
     cwd: opts.cwd,
     session: sessionInfo,
     changes: {
-      ...gitInfo,
+      ...changeInfo,
       testRatio,
       maxTestRatio: opts.maxTestRatio,
       minCodeFiles: opts.minCodeFiles,

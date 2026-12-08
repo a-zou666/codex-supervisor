@@ -12,7 +12,7 @@
 
 1. **Mode A / Mode B 极简模式分流**：不再一刀切压制谨慎长处——功能实现/大块重构走 **Mode A**（全火力反制最小 Diff、测试预算锁、大改授权）；线上热修/并发 Bug 排查/只读安全审计走 **Mode B**（放行最小精准 Diff 与回归测试王牌）。
 2. **Batch 粒度护栏**：明确单 Batch 收敛到可独立编译/验证的小粒度，史诗级大工程由主 Agent 主动拆成多轮干净会话串行推进，避免 Codex 在“偷懒早停”与“强行烂尾”间二选一。
-3. **客观半脚本硬门禁（`scripts/verify-codex-turn.mjs`）**：零依赖 Node 脚本，自动统计 `git status` 中的主线代码 vs 测试文件占比、跑指定验收命令核对退出码、按 `sessionId` 记录返工轮次并在超限后触发熔断提示（`FRESH_SESSION_REQUIRED`），防止主 Agent 上下文一长自己草率放行。
+3. **客观半脚本硬门禁（`scripts/verify-codex-turn.mjs`，v2.1 已加固三大边界）**：零依赖 Node 脚本，优先通过 `--touched-files` 精准隔离本轮改动（避免工作区旧改动蒙混过关）、支持 `--read-only` 拦截只读审计误改代码、跑指定验收命令核对退出码，并在校验失败且 `rounds >= max-rounds` 时立即熔断（`FRESH_SESSION_REQUIRED`），省下一轮无效 Token（最后一轮修绿则直接放行）。
 4. **多工具通道映射表**：把动作抽象为 `RUN` / `RESUME` / `ATTACH_IMAGE` / `ASK`，直接映射 Antigravity、OpenAI Codex CLI、Claude Code、Cursor 与自定义 MCP，开箱即抄。
 
 ---
@@ -49,11 +49,126 @@ codex-supervisor/
 ## 门禁脚本快速用法（可选 / 推荐）
 
 ```bash
-# Mode A：要求至少改动 1 个非测试文件、测试文件占比 ≤ 50%、指定命令退出码为 0、最多返工 3 轮
-node scripts/verify-codex-turn.mjs --cwd /path/to/repo --mode A --cmd "npm run build" --session sess-123 --max-rounds 3
+# Mode A：传 --touched-files 只校验本轮改动，要求主线代码 >= 1、测试占比 <= 50%、命令退出码 0
+node scripts/verify-codex-turn.mjs --cwd /path/to/repo --mode A --touched-files "src/app.ts,src/app.test.ts" --cmd "npm run build" --session sess-123 --max-rounds 3
 
-# Mode B：热修/排障模式，放行最小 Diff 与测试占比，重点校验指定命令与轮次熔断
-node scripts/verify-codex-turn.mjs --cwd /path/to/repo --mode B --cmd "npm test -- hotfix.test.ts" --session sess-456 --max-rounds 3
+# Mode B（热修/排障）：放行最小 Diff 与测试占比，重点校验指定命令与轮次熔断
+node scripts/verify-codex-turn.mjs --cwd /path/to/repo --mode B --touched-files "src/fix.ts,src/fix.test.ts" --cmd "npm test -- hotfix.test.ts" --session sess-456 --max-rounds 3
+
+# Mode B（纯只读审计）：加 --read-only，只要手痒改了任何文件直接拦截 REWORK
+node scripts/verify-codex-turn.mjs --cwd /path/to/repo --mode B --read-only --touched-files "" --session sess-audit
+```
+
+### 真实输出样例（`PASS` / `REWORK` / `FRESH_SESSION_REQUIRED`）
+
+**1. `PASS`（退出码 `0`，门禁全绿放行）**
+
+```json
+{
+  "verdict": "PASS",
+  "mode": "A",
+  "readOnly": false,
+  "cwd": "/path/to/repo",
+  "session": {
+    "sessionId": "v21-pass",
+    "rounds": 1,
+    "maxRounds": 3,
+    "status": "OK"
+  },
+  "changes": {
+    "source": "touched-files",
+    "gitAvailable": true,
+    "totalChanged": 2,
+    "codeFiles": [
+      "src/app.ts"
+    ],
+    "testFiles": [
+      "src/app.test.ts"
+    ],
+    "testRatio": 0.5,
+    "maxTestRatio": 0.5,
+    "minCodeFiles": 1
+  },
+  "acceptance": {
+    "command": "node -e \"console.log('build ok')\"",
+    "exitCode": 0,
+    "passed": true,
+    "stdoutTail": "build ok",
+    "stderrTail": ""
+  },
+  "reasons": []
+}
+```
+
+**2. `REWORK`（退出码 `2`，Mode A 只改了测试文件未改主线，拦截打回）**
+
+```json
+{
+  "verdict": "REWORK",
+  "mode": "A",
+  "readOnly": false,
+  "cwd": "/path/to/repo",
+  "session": {
+    "sessionId": "v21-rework",
+    "rounds": 1,
+    "maxRounds": 2,
+    "status": "OK"
+  },
+  "changes": {
+    "source": "touched-files",
+    "gitAvailable": true,
+    "totalChanged": 2,
+    "codeFiles": [],
+    "testFiles": [
+      "src/a.test.ts",
+      "src/b.test.ts"
+    ],
+    "testRatio": 1,
+    "maxTestRatio": 0.5,
+    "minCodeFiles": 1
+  },
+  "acceptance": null,
+  "reasons": [
+    "Non-test file count 0 < min-code-files 1 (Mode A).",
+    "Test file ratio 1 (2/2) exceeds max-test-ratio 0.5."
+  ]
+}
+```
+
+**3. `FRESH_SESSION_REQUIRED`（退出码 `3`，达到 `--max-rounds` 且仍未过关，立刻熔断换新会话）**
+
+```json
+{
+  "verdict": "FRESH_SESSION_REQUIRED",
+  "mode": "A",
+  "readOnly": false,
+  "cwd": "/path/to/repo",
+  "session": {
+    "sessionId": "v21-rework",
+    "rounds": 2,
+    "maxRounds": 2,
+    "status": "CIRCUIT_BREAKER_OPEN"
+  },
+  "changes": {
+    "source": "touched-files",
+    "gitAvailable": true,
+    "totalChanged": 2,
+    "codeFiles": [],
+    "testFiles": [
+      "src/a.test.ts",
+      "src/b.test.ts"
+    ],
+    "testRatio": 1,
+    "maxTestRatio": 0.5,
+    "minCodeFiles": 1
+  },
+  "acceptance": null,
+  "reasons": [
+    "Non-test file count 0 < min-code-files 1 (Mode A).",
+    "Test file ratio 1 (2/2) exceeds max-test-ratio 0.5.",
+    "Session \"v21-rework\" failed on round 2 (>= max-rounds 2); start a fresh session."
+  ]
+}
 ```
 
 ---
