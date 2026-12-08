@@ -72,13 +72,21 @@ export function calculateDiscount({ subtotal, tier }) {
 >
 > **✅ 启用 `codex-supervisor`（耗时 `155.4s` 快 `18.8%`，省 `31.2%` output tokens）**：零多余跑测、零免责官话，按 `Batch 1~3 [完成]` 逐项交付 `npm test` 实测退出码与通过数；在 Mode B 并发热修实验里更是**提速 `10.3%`、总 Token 省 `23.3%`**，并主动补全 `ttlMs <= 0 / NaN / Infinity` 边界防护（[Mode B 完整报告](./benchmarks/gpt-6.2-sol-mode-b.md)）。
 
+### 3. 真实野战翻车日志：为什么光靠人嘴催“严禁停止”没用？
+
+在一次**未装任何规则、直连对话跨 5~6 个 Java 文件重构**的真实 rollout 日志（`gpt-6.1-sol` · `medium`，共 `288` 条记录）中，复盘出 GPT 最顽固的**“空壳停工”循环**：
+- **环境完全正常**：HTTP `34/34` 全 `200 OK`、上下文峰值仅 `56k / 475k`（`11.8%`），没有任何断网或截断；
+- **连续 5 次空命令 `cmd:""` 自收尾**：每次读完文件该落代码时，模型就发出一句语法完整但命令为空的 `tools.exec_command({ cmd: "" })`（工具返回 `exit 0`），模型顺势发纯文本**主动 `task_complete`（`9/9` 次）**；
+- **人嘴连催 3 轮依然 0 改动**：人类连续怒催 *“你都没完成为什么突然停下来” → “现在开始改代码，严禁没改完就停止”*，模型嘴上诚恳道歉*“我又停在了检查阶段，这是我的失误”*，实际 **4 轮下来改了 0 行代码**。
+- **`codex-supervisor` v2.4 如何彻底治住**：① `SKILL.md` 与 `codex-direct-agents.md` 强制 **禁空命令零改动收尾 + 改码优先 `apply_patch`（禁 Shell 长转义替换）+ 多文件拆 1~2 文件/批**；② 双智能体下由 `verify-codex-turn.mjs --mode A` 守门，第 1 次 0 改动（`codeFiles: 0 < 1`）就立刻判 **`REWORK`（exit `2`）**，连续卡壳直接 **`FRESH_SESSION_REQUIRED`（exit `3`）** 熔断换新会话。
+
 ---
 
 ## Why Codex Supervisor?
 
 > **核心洞察**：GPT / Codex 系列模型天生是“**强单点深度、弱全局野心、极度厌恶风险**”的工程气质——更像**极其谨慎的资深外科医生**，而不是大刀阔斧的开荒总监。
 
-| 没加督工体系时的典型痛点 | `codex-supervisor` v2.3 的针对性解法 |
+| 没加督工体系时的典型痛点 | `codex-supervisor` v2.4 的针对性解法 |
 | :--- | :--- |
 | 🩹 **最小 Diff + 换壳 `try-catch`**：嘴上删了 `try-catch`，暗地新造包装函数继续藏 `try-catch` | **Mode A 全火力授权** + 区分合法契约边界 + **`--forbid-pattern` 脚本自动抓包** |
 | 🤷 **强响应式 & 官话免责**：遇模糊点列 A/B 推责、人类说大白话听不懂、结尾爱加免责声明 | **主 AI 提前拍板**（双智能体）或 **大白话自动翻译 + 人话 4 段回复**（直连 Codex） |
