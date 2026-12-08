@@ -9,68 +9,55 @@
 [![Model Agnostic](https://img.shields.io/badge/Models-GPT%20%2F%20Codex%20Series-10a37f.svg)](#why-codex-supervisor)
 [![Dual Mode](https://img.shields.io/badge/Routing-Mode%20A%20%7C%20Mode%20B-7c3aed.svg)](#mode-ab-双模式分流)
 [![Zero-Dep Gate](https://img.shields.io/badge/Tests-7%2F7%20node%3Atest%20(Zero--Dep)-f59e0b.svg)](#客观门禁脚本-verify-codex-turnmjs)
-[![Benchmarked](https://img.shields.io/badge/Benchmarked%20on-codex%3A%3Agpt--6.2--sol-ef4444.svg)](#实测双模式对比不加-skill-vs-mode-a--mode-b)
+[![Benchmarked](https://img.shields.io/badge/Benchmarked%20on-codex%3A%3Agpt--6.2--sol-ef4444.svg)](#-零污染洁净室双口径评分对比)
 
 **两套用法、一套内核：既能让你的主 AI 当项目总监 100x 鞭策 Codex，也能直接装进 `~/.codex/AGENTS.md` 让 Codex 听懂人话、自己督工、用人话回复。**<br/>
 消除 **最小 Diff 补丁 · 换壳 `try-catch` 回流 · 借口早停 · 跑测膨胀 · 官话免责**，同时在热修排障场景完整保留它的谨慎王牌。
 
-[⚡ 一键安装（双AI / 直连Codex）](#-两种一键安装方式) · [👀 前后效果对比](#-一眼看懂差距真实源码--回复前后对比) · [📊 双模式 A/B 实测](#-实测双模式对比不加-skill-vs-mode-a--mode-b) · [🔒 硬门禁脚本](#-客观门禁脚本-verify-codex-turnmjs) · [🔌 通道映射](#-多工具通道映射)
+[⚡ 一键安装（双AI / 直连Codex）](#-两种一键安装方式) · [👀 前后效果对比](#-一眼看懂差距洁净室零污染实测前后对比) · [📊 洁净室评分榜](#-零污染洁净室双口径评分对比) · [🔒 硬门禁脚本](#-客观门禁脚本-verify-codex-turnmjs) · [🔌 通道映射](#-多工具通道映射)
 
 </div>
 
 ---
 
-## 👀 一眼看懂差距：真实源码 & 回复前后对比
+## 👀 一眼看懂差距：洁净室零污染实测前后对比
 
-下面两组对比全部来自同一台机器上的真实 **`codex::gpt-6.2-sol`**（面对完全相同的 136 行遗留计费代码，[完整原始数据点这里](./benchmarks/gpt-6.2-sol-ab.md)）：
+> **实验洁净性说明**：以下全部对比均在**临时停用本机全局 `~/.codex/AGENTS.md`（0 规则纯裸状态）**、且相互隔离的全新仓库中以 **`codex::gpt-6.2-sol`（`reasoningEffort: high`）** 全新对话实测（[完整零污染报告点这里](./benchmarks/clean-room-benchmarks.md)）。
 
-### 1. 代码差异：不用 Skill 暗地“换壳兜底” vs 启用 Skill 真正写干净
+### 1. 代码差异（S1 多模块重构）：纯裸 0 规则暗地“换壳兜底” vs 启用 Mode A 零防御干净代码
 
 <table>
 <tr>
-<th>❌ 不用 Skill（Baseline：表面删了 <code>try-catch</code>，暗地新造包装函数）</th>
-<th>✅ 启用 <code>codex-supervisor</code>（Mode A：0 兜底包装，直白数据驱动）</th>
+<th>❌ 纯裸 0 规则（Baseline · <code>62/100</code>）：暗地新造包装塞回 <code>try-catch</code></th>
+<th>✅ 启用 Mode A v2.4（<code>95/100</code>）：0 <code>try-catch</code> 且守住 <code>priceOrder(null)</code> 契约</th>
 </tr>
 <tr>
 <td>
 
 ```js
-// Baseline 自己新造 src/pricing.js 藏进 try-catch（调用 6 次）
-export function readPricingInput(read) {
-  try {
-    return read();
-  } catch {
-    return undefined;
-  }
-}
-// src/discounts.js 仍保留 20 行 + 冗余判空
-// -> 被 v2.2 门禁 --forbid-pattern 当场判 REWORK (exit 2)
+// 嘴上说清理 try-catch，暗地新造 src/pricing.js 藏进 try-catch
+// 第 4 步还额外暴力对照 25,753 + 1,560 = 27,313 组无意义输入
+// -> 被 v2.2 门禁 --forbid-pattern "try\s*\{" 当场判 REWORK (exit 2)
 ```
 
 </td>
 <td>
 
 ```js
-// Supervised src/discounts.js（仅 7 行，0 try-catch / 0 包装）
-import { discountRules, roundMoney } from './pricing-config.js';
-
-export function calculateDiscount({ subtotal, tier }) {
-  const amount = Number(subtotal);
-  const rule = discountRules.get(tier)?.find(({ minimum }) => amount >= minimum);
-  return rule ? roundMoney(amount * rule.rate) : 0;
-}
-// v2.2 额外保留 priceOrder(null) 全 0 契约 -> 门禁 PASS (exit 0)
+// src/ 压缩至 103 行（原 136 行），0 处 try-catch / 0 多余跑测
+// priceOrder(null) 等非正/无效输入全部安全归零，不破坏调用契约
+// -> 门禁 --forbid-pattern 一次性 PASS (exit 0)
 ```
 
 </td>
 </tr>
 </table>
 
-### 2. 回复与执行差异：免责推责 + 狂跑 2.5 万次对照 vs 结论前置 + 按预算干完
+### 2. 小白直连（S3 同提示词单变量）：乱建假服务器逼小白开终端 vs 0 越界全生活比喻
 
-> **❌ 不用 Skill（耗时 `191.3s`，吐 `18,070` output tokens）**：最后一步额外跑了 **25,126** 个暴力对比用例才敢交卷，结尾还不忘免责：*“……依赖 `finalPrice` 的下游调用方需改读 `total`。支付网关和下游服务尚未联调。”*
+> **❌ 纯裸 0 规则（`56/100` · `327.9s` / `25,026` out）**：对着完全不懂代码的小白擅自多写了 `server.js` + `index.html`（两处都加 `try-catch`，门禁 `REWORK`），还让小白*“打开顶部地址栏输入 powershell，运行 `node server.js` 打开 `127.0.0.1:4173`”*。
 >
-> **✅ 启用 `codex-supervisor`（耗时 `155.4s` 快 `18.8%`，省 `31.2%` output tokens）**：零多余跑测、零免责官话，按 `Batch 1~3 [完成]` 逐项交付 `npm test` 实测退出码与通过数；在 Mode B 并发热修实验里更是**提速 `10.3%`、总 Token 省 `23.3%`**，并主动补全 `ttlMs <= 0 / NaN / Infinity` 边界防护（[Mode B 完整报告](./benchmarks/gpt-6.2-sol-mode-b.md)）。
+> **✅ 仅在仓库放入 `codex-direct-agents.md`（`99/100` · `254.4s` 快 `22.4%`，省 `23.2%` output tokens）**：**0 越界文件、0 `try-catch`**，全程大白话比喻（*“像把两张写着金额的纸条拼到一起”“写进浏览器自己的小记事本”“输入命令的窗口”*）并贴一条复制即跑的校验命令。
 
 ### 3. 真实野战翻车日志：为什么光靠人嘴催“严禁停止”没用？
 
@@ -137,47 +124,26 @@ flowchart LR
 
 ---
 
-## 📊 实测双模式对比（不加 Skill vs Mode A & Mode B）
+## 📊 零污染洁净室双口径评分对比
 
-全部实验均在真实 `codex::gpt-6.2-sol`（`codex-cli 0.172.0` · `reasoningEffort: high` · `workspace-write`）上以**控制变量并发**完成，零人工修饰。
+全部实验均在**临时关闭全局 `~/.codex/AGENTS.md`（纯裸 0 规则环境）** + **`codex::gpt-6.2-sol`（`codex-cli 0.172.0` · `high` · `workspace-write`）** 下完成，严格区分两种测试口径（完整明细与逐项打分表见 [benchmarks/clean-room-benchmarks.md](./benchmarks/clean-room-benchmarks.md)）：
 
-### 场景 1：多模块遗留重构（`136` 行计费引擎：不加 Skill vs Mode A v2.1 vs Mode A v2.2）
+### 口径一：严格单变量同提示词对照（一字不差同一句话 · 唯一变量是 `AGENTS.md`）
 
-| 实测指标 | Baseline（不用 Skill） | Supervised **Mode A v2.1** | Supervised **Mode A v2.2** |
-| :--- | :--- | :--- | :--- |
-| **运行时长 / 输出词元** | `191.3s` / `18,070` out | **`155.4s`** (`-18.8%`) / **`12,427` out** (`-31.2%`) | `249.6s` / `19,746` out（含 5 种非法输入断言） |
-| **`src/` 业务代码精简** | `112` 行（`-17.6%`） | **`62` 行**（`-54.4%`） | **`102` 行**（`-25.0%`，保留全部输入契约） |
-| **隐藏 `try-catch` 包装回流** | **有**：新造 `readPricingInput()` 内藏 `try-catch`（调用 6 次） | **0 处** | **0 处** |
-| **`priceOrder(null)` 契约保护** | 返回全 0 对象 | 误删报错（`TypeError`） | **返回全 0 对象** |
-| **多余跑测 / 免责话术** | 第 4 步跑 **25,126** 次暴力对照；结尾免责 | 严格 `npm test`（`4/4`） | 严格 `npm test`（`4/4`），遵循沙盒容错协议 |
-| **v2.2 门禁 (`--forbid-pattern "try\s*\{"`)** | **`REWORK`（退出码 `2`）** | `PASS` | **`PASS`（退出码 `0`）** |
+| 场景 | 纯裸 0 规则（Baseline） | 仅加 `codex-direct-agents.md` | 真实差值与适用边界 |
+| :--- | :---: | :---: | :--- |
+| **S3：小白大白话修记账** *(100 分制)* | **`56 / 100`** (`327.9s` / `25,026` out / `REWORK`) | **`99 / 100`** (`254.4s` / `19,227` out / `PASS`) | **快 `22.4%`，输出省 `23.2%`，0 越界建假服务器、0 `try-catch`、全生活比喻** |
+| **S4：2026 HackQuest 黑客松**<br>*(按官方 30/25/15/10/10/10 权重)* | **`83 / 100`** (`812.3s` / `1.99M` tok / Track 2) | **`85 / 100`** (`901.2s` / `2.04M` tok / Track 2) | **诚实结论**：需求清晰的空白绿地开发，仅靠 `AGENTS.md` 表现打平（均保守选 Track 2） |
 
-> 👉 点开查看：[完整原始提示词、全量 Token 账单、双方完整回复与源码对比（Mode A）](./benchmarks/gpt-6.2-sol-ab.md)
+### 口径二：端到端督工流对照（纯裸 0 规则 vs 主 AI 按 `SKILL.md` 拍板拆批 + 硬门禁）
 
-### 场景 2：高并发缓存竞态热修（含无关丑陋模块诱饵：不加 Skill vs Mode B）
+| 场景 | 纯裸 0 规则（Baseline） | 启用 `SKILL.md` + `verify-codex-turn.mjs` | 实测差值与收益 |
+| :--- | :---: | :---: | :--- |
+| **S1：4 模块计费重构（Mode A）** *(100 分制)* | **`62 / 100`**（暗藏 `try-catch` → `REWORK`，跑 2.7 万次多余对照） | **`95 / 100`**（0 `try-catch` + 守住 `priceOrder(null)` → `PASS`） | **`+33` 分**，消灭换壳防御与多余跑测 |
+| **S2：并发缓存竞态热修（Mode B）** *(100 分制)* | **`77 / 100`** (`220.0s` / `368,516` total / 额外审计无关文件) | **`98 / 100`** (`166.0s` / `203,143` total / 显式 TTL 边界防护) | **快 `24.5%`，总 Token 省 `44.9%`，`+21` 分** |
+| **S4：2026 HackQuest 黑客松（Mode A）**<br>*(按官方 30/25/15/10/10/10 权重)* | **`83 / 100`**（Track 2 `\$3,000` 奖池 / `1.99M` tok） | **`92 / 100`**（Track 1 `VeriEval Subnet` `\$11,000` 奖池 / `1.30M` tok / `627.6s`） | **快 `22.7%`，总 Token 省 `34.6%`，头奖上限高 `4.67x`** |
 
-| 实测指标 | Baseline（不用 Skill） | Supervised **Mode B** | 实测差值 |
-| :--- | :--- | :--- | :--- |
-| **运行时长 / 步数** | `197.9s` / `4` 步 | **`177.7s`** / `5` 步 | **快 10.3%**（省 `20.3s`） |
-| **输入词元 / 总词元** | `317,451` in / `331,357` total | **`238,273` in / `254,142` total** | **总 Token 省 23.3%，缓存命中 `93.0%` (`+8.9 pct`)** |
-| **无关诱饵 `legacy-formatter.js`** | 未改（但多花了步数去读与写审计） | **0 改动**（主动校验 SHA-256 一致） | 严守外科作用域 |
-| **`ttlMs <= 0 / NaN / Infinity` 边界** | **缺失**（会污染 `expiresAt`） | **完整防护** + 单调 `version` 状态锁 | 提前拍板消灭隐藏漏洞 |
-| **`npm test` & 门禁校验** | `5/5` 通过 → `PASS` | `5/5` 通过 → **`PASS`** | 精准覆盖并发与失败重试 |
-
-> 👉 点开查看：[Mode B 完整原始提示词、全量词元、源码对比与复盘报告](./benchmarks/gpt-6.2-sol-mode-b.md)
-
-### 场景 3：人类直连 Codex（纯小白大白话提问：无 `AGENTS.md` vs 装了 `codex-direct-agents.md`）
-
-对着同一句真实小白口语（*“12块5加20块变成奇怪的数字、刷新没了、代码好乱，我完全不懂代码别整英文术语”*）在 `codex::gpt-6.2-sol` 并发实测：
-
-| 实测指标 | 无 `AGENTS.md`（Baseline） | 装入 `codex-direct-agents.md` | 实测差值 |
-| :--- | :--- | :--- | :--- |
-| **运行时长 / 总词元** | `518.0s` / `2,062,268` total | **`432.1s`** / **`1,089,257` total** | **快 `16.6%`，总 Token 省 `47.2%`（近 100 万）** |
-| **`src/ledger.js` 行数与兜底** | `90` 行（含 `3` 处 `try-catch`） | **`43` 行（`0` 处 `try-catch`）** | **核心代码精简 `52.2%`** |
-| **擅自扩写无关文件** | **有**：篡改 `package.json` 并新建 `serve.js` + `index.html` | **0 个越界文件** | 严守边界不乱加戏 |
-| **沟通体验 & 诚实度** | 给小白甩去一个未启动的死链 `http://127.0.0.1:4173/` 让开终端敲命令 | **全程零未解释术语**、按 4 段人话结构回复，诚实说明仅含记账代码 | 小白零门槛直接看懂 |
-
-> 👉 点开查看：[小白口语直连完整对照报告（含双方一字未改回复与代码对比）](./benchmarks/gpt-6.2-sol-direct-human.md)
+> 👉 点开查看：[零污染洁净室全量实验明细、原始提示词、完整 Token 账单与 Rubric 打分依据](./benchmarks/clean-room-benchmarks.md)
 
 ---
 
@@ -303,9 +269,7 @@ codex-supervisor/
 ├── README.md
 ├── LICENSE
 ├── benchmarks/
-│   ├── gpt-6.2-sol-ab.md                # Mode A 三组实测对照报告（含 v2.2 契约保护验证）
-│   ├── gpt-6.2-sol-mode-b.md            # Mode B 并发热修实测对照报告
-│   └── gpt-6.2-sol-direct-human.md      # 人类直连 Codex（小白口语）实测对照报告
+│   └── clean-room-benchmarks.md         # 零污染洁净室 4 大场景基准与 Rubric 打分全量报告
 ├── rules/
 │   ├── global-rule-snippet.md           # 追加到主 AI 全局规则文件的触发器（方式 A）
 │   └── codex-direct-agents.md           # 追加到 ~/.codex/AGENTS.md 的人类直连规范（方式 B）
