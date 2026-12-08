@@ -1,6 +1,10 @@
 # Codex Supervisor（Codex 外部子智能体 100x 督工手册）
 
-一套**与具体模型名无关**的 Agent 调度 Skill + 全局规则组合：只要主 Agent 通过 Codex 通道（如 `agy-powertools_external` 的 `external_worker_run` / `external_ask`，或其他 Codex CLI / MCP 包装器）向外派活，就会自动按“项目总监 + 监工”角色驱动 Codex，把产出稳定拉满。
+> **100x Supervision Playbook & Global Rules for OpenAI Codex / Codex CLI / GPT Coding Subagents** — eliminate minimal-diff patches, over-defensive code, early exits, test bloat, and long-horizon attention drift across **Antigravity, Claude Code, Cursor, MCP, `GEMINI.md`, `CLAUDE.md`, and `AGENTS.md`**.
+
+一套**与具体模型名无关**的 Agent 调度 Skill + 全局规则组合：只要主 Agent 通过 Codex 通道（如 `agy-powertools_external` 的 `external_worker_run` / `external_ask`、OpenAI Codex CLI `codex exec` / `codex exec resume`，或其他 MCP 子智能体包装器）向外派活，就会自动按“项目总监 + 监工”角色驱动 Codex，把产出稳定拉满。
+
+**English Overview:** This repository pairs a compact global rule trigger with a reusable `SKILL.md` supervision playbook so your orchestrator agent enforces full-scope refactoring, strict batch delivery, a test-budget lock, and an automated `codex exec resume` rework loop—regardless of which GPT / Codex model runs underneath.
 
 ---
 
@@ -50,3 +54,15 @@ codex-supervisor/
 1. **安装 Skill**：将 `skills/codex-supervisor/SKILL.md` 复制到你的全局 Skills 目录（例如 `~/.agents/skills/codex-supervisor/SKILL.md`）。
 2. **接入全局规则**：打开 [rules/global-rule-snippet.md](./rules/global-rule-snippet.md)，将其中的 `## 外部子智能体（Codex）督工规范` 片段追加到你的全局规则文件（如 `~/.gemini/GEMINI.md`）末尾，并按你机器上的实际路径调整 `SKILL.md` 引用路径。
 3. **完成**：之后每次开启新会话调 Codex 干活时，主 Agent 会自动读手册、按 6 段式模板发令并执行返工闭环。
+
+---
+
+## 适用环境 / Compatible With
+
+- **AI 编程助手 / Orchestrators**：Antigravity (`GEMINI.md`)、Claude Code (`CLAUDE.md`)、Cursor (`cursor-rules`)、Windsurf、Copilot / 自定义 Multi-Agent 框架
+- **Codex 调度通道**：`agy-powertools_external` (`external_worker_run` / `external_ask`)、OpenAI `codex` CLI (`codex exec` / `codex exec resume`)、自定义 MCP Server 与 `AGENTS.md` 工作流
+- **适用模型**：所有强单点深度、高防御、保守型编码模型（如 Codex / GPT 系列及各类外部编码子智能体）
+
+## 关键词 / Keywords
+
+Codex 督工 · Codex 提示词 · Codex 返工闭环 · GPT 防早停 · 最小 Diff · 过度防御编程 · 测试预算锁 · Agent Skills · `codex-supervisor` · `openai-codex` · `codex-cli` · `codex-exec-resume` · `subagent` · `multi-agent` · `AGENTS.md` · `GEMINI.md` · `CLAUDE.md` · `mcp` · `prompt-engineering`
