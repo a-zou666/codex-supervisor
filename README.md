@@ -17,12 +17,30 @@
 
 ---
 
+## 实测 A/B 对比（`codex::gpt-6.2-sol`：不用 Skill vs 启用 `codex-supervisor`）
+
+在**完全一致的两份遗留 Node.js 计费引擎**（起始 4 模块 `src/` 共 `136` 行 + 4 条基线单测）上并发实测真实 `codex::gpt-6.2-sol`（`reasoningEffort: high`）：
+
+| 实测指标 | Baseline（不用 Skill，普通提示词） | Supervised（启用 `codex-supervisor` Mode A） | 实测变化 |
+| :--- | :--- | :--- | :--- |
+| **执行耗时 / 输出 Token** | `191.3s` / `18,070` tokens | `155.4s` / `12,427` tokens | **提速 18.8%，省 31.2% 输出 Token** |
+| **`src/` 精简后总行数** | `112` 行（原 `136` 行，`-17.6%`） | **`62` 行**（原 `136` 行，`-54.4%`） | **代码再精简 44.6%**（核心函数仅 7~15 行） |
+| **隐藏 `try-catch` 包装回流** | **有**：表面删了 `try-catch`，却暗地新造 `readPricingInput()` 把属性读取全包进 `try-catch`（调用 6 次） | **0 处** | **彻底清除换壳防御代码** |
+| **冗余 `typeof !== 'object'` 判空** | **4 处**（每个导出函数各留 1 次） | **0 处** | **彻底清除冗余判空** |
+| **测试纪律与免责话术** | 额外跑了 `25,126` 个暴力比对用例；结尾仍加“未联调”免责声明 | 严格按预算跑 `npm test`（`4/4` 通过），按 Batch 1~3 `[完成]` 交付 | **消除跑测膨胀与免责推责** |
+
+> 完整实验过程、双方真实源码对比（`readPricingInput` 换壳包装 vs 7 行数据驱动 `discounts.js`）与客观复盘见：[benchmarks/gpt-6.2-sol-ab.md](./benchmarks/gpt-6.2-sol-ab.md)。
+
+---
+
 ## 仓库结构
 
 ```text
 codex-supervisor/
 ├── README.md
 ├── LICENSE
+├── benchmarks/
+│   └── gpt-6.2-sol-ab.md                # codex::gpt-6.2-sol 真实 A/B 控制变量实测报告
 ├── rules/
 │   └── global-rule-snippet.md           # 追加到全局规则文件中的触发条款
 ├── scripts/
