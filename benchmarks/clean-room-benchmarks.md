@@ -7,6 +7,7 @@
 >   1. **纯裸 0 规则（Baseline）**
 >   2. **实验组一：方式 B · 直连自律对照（仅放入 v2.6 [codex-direct-agents.md](../rules/codex-direct-agents.md)，一字不差同提示词）**
 >   3. **实验组二：方式 A · 总监督工对照（主 AI 按 v2.6 [SKILL.md](../skills/codex-supervisor/SKILL.md) 拍板 + 范围/预算锁 + [verify-codex-turn.mjs](../scripts/verify-codex-turn.mjs) 硬门禁，同时横向对比纯裸 0 规则与方式 B `AGENTS.md`）**
+> - **客观数据与模拟评分边界**：表中耗时、词元、选中赛道、代码行数、`try-catch` 残留数与自动化测试结果均为机器实测硬数据；2026 HackQuest 为**评委人工评分制（非机器打榜）**，其与 S1~S3 的 100 分制分数均为依据官方权重/公开 Rubric 对实际产出物所做的模拟评分。
 
 ---
 

@@ -2,274 +2,182 @@
 
 # 🛡️ Codex Supervisor (v2.6)
 
-### 100x Supervision Playbook, Anti-Downgrade Rules (`Winning > Passing`), Mode A/B Router & Objective Gate for Codex / GPT Agents
+### 让 Codex / GPT 写代码**少偷懒、不跑偏、不保守**的督工规则与自动验收脚本
 
 [![CI](https://github.com/a-zou666/codex-supervisor/actions/workflows/ci.yml/badge.svg)](https://github.com/a-zou666/codex-supervisor/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-[![Model Agnostic](https://img.shields.io/badge/Models-GPT%20%2F%20Codex%20Series-10a37f.svg)](#why-codex-supervisor)
-[![Dual Mode](https://img.shields.io/badge/Routing-Mode%20A%20%7C%20Mode%20B-7c3aed.svg)](#mode-ab-双模式分流)
-[![Zero-Dep Gate](https://img.shields.io/badge/Tests-7%2F7%20node%3Atest%20(Zero--Dep)-f59e0b.svg)](#客观门禁脚本-verify-codex-turnmjs)
-[![Benchmarked](https://img.shields.io/badge/Benchmarked%20on-codex%3A%3Agpt--6.2--sol-ef4444.svg)](#-v26-零污染洁净室三阶对照成绩)
+[![Zero-Dep Gate](https://img.shields.io/badge/门禁单测-7%2F7%20全过-f59e0b.svg)](#客观门禁脚本)
+[![Benchmarked](https://img.shields.io/badge/实测模型-codex%3A%3Agpt--6.2--sol-ef4444.svg)](#实测对比到底有没有效)
 
-**两套用法、一套内核：既能让你的主 AI 当项目总监 100x 鞭策 Codex，也能直接装进 `~/.codex/AGENTS.md` 让 Codex 拒绝对保守妥协（`Winning > Passing`）、听懂大白话、用真协议适配层一次交出成品。**<br/>
-专项解决 **“缺测试网/外部环境就保守选低上限方案” · 最小 Diff 补丁 · 换壳 `try-catch` 回流 · 跑测膨胀 · 借口早停**，同时在热修场景完整保留外科手术专注度。
+**两套用法：**
+- **方式 A（推荐）**：让你的主 AI 当项目总监，按本仓库的**督工手册**给 Codex 派活 + 用**脚本**自动检查，不合格直接打回。
+- **方式 B**：如果你自己直接用 Codex，把**规则文件**放进本机配置，让 Codex 自己守规矩、用大白话回复。
 
-[⚡ 一键安装（方式 A / 方式 B）](#-两种一键安装方式) · [📊 v2.6 三阶实测榜](#-v26-零污染洁净室三阶对照成绩) · [🎯 为什么需要 v2.6 反保守降格](#-一眼看懂-v26-解决了什么痛点) · [🔒 硬门禁脚本](#-客观门禁脚本-verify-codex-turnmjs) · [🔌 通道映射](#-多工具通道映射)
+[15 秒看懂效果](#实测对比到底有没有效) · [为什么有效](#为什么有效3-件事管住-codex) · [结果可信度与算分方式](#实验结果有效吗分是怎么打的) · [一键安装](#-两种一键安装方式) · [门禁脚本用法](#客观门禁脚本)
 
 </div>
 
 ---
 
-## 👀 一眼看懂 v2.6 解决了什么痛点
+## 这个项目到底是什么？
 
-GPT / Codex 系列模型天生是**“强单点深度、弱全局野心、极度厌恶风险”**：一旦本地沙盒缺少真实 Testnet、支付网关或外部认证服务，它就会**本能避开高回报主赛道、退回低风险保底区**；做重构时喜欢偷偷塞 `try-catch`、跑上万次多余对比；做热修时又爱顺手多审计无关文件。
+一句话：**它是一套“AI 监工规范 + 自动质检脚本”，专门治 Codex / GPT 写代码时的三种老毛病。**
 
-`codex-supervisor` **v2.6** 在原有 Mode A/B 分流与硬门禁基础上，新增 **战略高上限与实现极简分离（`Winning > Passing`）**：
-
-| 典型痛点 | v2.6 怎么治住它 | 实测实证 |
-| :--- | :--- | :--- |
-| **遇到高门槛主线就保守降格**：因沙盒缺 Testnet 放弃 $11,000 Track 1，自动滑向 $3,000 Track 2 | **阶段锁 + Winning > Passing + 真实协议适配器 (`MODE=sim\|live`) + 一次交成品**：先锁高上限赛道，本地用同协议仿真闭环交付并附真链命令 | 同一句黑客松提问，纯裸选 Track 2 (83 分)；**仅装 v2.6 AGENTS.md 冲进 Track 1 (91 分)**；上 **SKILL.md 达 95 分** |
-| **暗地换壳藏 try-catch 与暴力跑测**：重构时把 try-catch 藏进 4 个文件并狂跑上千次对比 | **Mode A 大改授权 + 测试预算锁 + verify-codex-turn 硬门禁自动抓包** | S1 重构中，纯裸 (62) 与单装 AGENTS.md (64) 均因隐蔽 try-catch 被打回；**方式 A 一次性 99/100 PASS，总词元省 37.1%** |
-| **热修顺手审计无关旧代码并漏边界**：消耗大量输入 Token 去读无关文件 | **Mode B 外科范围锁（禁读/改无关文件）+ 提前拍板 TTL/版本号边界语义** | S2 竞态热修中，方式 A 仅耗时 **107.1s**（比基线快 **51.3%**、省 **66.6%** 词元），拿下 **100/100** |
-| **对小白满嘴术语或小修乱加全家桶**：直连无模式隔离时易超配页面 | **直连规则大白话翻译 + 督工模式按场景动态切换 Mode A / Mode B** | 方式 B 对小白全用生活比喻（可读性 14/15）；严控 0 越界时上方式 A Mode B 锁定改动文件 |
-
-<details>
-<summary><b>真实野战复盘：为什么纯靠人嘴催“严禁停止”对大模型无效？</b></summary>
-
-在一次未装规则的真实跨文件重构日志（`gpt-6.1-sol` · `medium`，`288` 条记录）中，环境 HTTP `34/34` 全 `200 OK`、上下文仅占 `11.8%`，但模型在读完文件后连续 `5` 次发送空命令 `cmd:""` 自收尾（`9/9` 次 `task_complete`），哪怕人类连续追问 3 轮依然 **改了 `0` 行代码**。
-`codex-supervisor` 用 **优先 `apply_patch`（禁空命令零改动收尾）+ `verify-codex-turn.mjs`（`min-code-files: 1` 拦截 + 达 `--max-rounds` 返回退出码 `3` `FRESH_SESSION_REQUIRED`）** 彻底终结空转。
-
-</details>
+1. **一遇大项目就怕麻烦降级**：沙盒里连不上真实测试网或外部接口时，自己退而求其次选奖金低、难度低的小方案。
+2. **表面听话，暗地偷加兜底和废测**：口头上答应清理 `try-catch`，实际偷偷换个文件继续包一层 `try-catch`，还自顾自跑上万次无意义测试拖时间。
+3. **修个小 Bug 东张西望**：顺手去读无关文件、输出一堆看不懂的免责术语，白白烧掉大量词元（Token）。
 
 ---
 
-## 📊 v2.6 零污染洁净室三阶对照成绩
+## 实测对比：到底有没有效？
 
-> **实验洁净性声明**：全部实验均在**临时停用全局 `~/.codex/AGENTS.md`（实测 `GLOBAL_ACTIVE_NOW: False`）**的隔离 Git 仓库中运行，统一采用 **`codex::gpt-6.2-sol`（`codex-cli 0.172.0` · `reasoningEffort: "high"`）**。S1/S2/S3/S4 的纯裸 0 规则 Baseline 因模型、思考深度、初始代码和提示词完全一致予以保留复用；全部实验组均为 **v2.6 全量重跑**（[点击查看完整原始数据、提示词、Token 账单与 Rubric 明细](./benchmarks/clean-room-benchmarks.md)）。
+先说大白话结论：**确实有效，而且“全套督工（方式 A）”与“只装规则（方式 B）”分工非常明确：**
 
-### 三阶实测总榜（得分 · 耗时 · 词元）
+- **重构代码 & 线上修 Bug（S1 / S2）→ 必须用方式 A**：只装规则文件（方式 B）依然会在代码里偷偷留 `try-catch`；只有用 **方式 A（主 AI 派活 + 脚本质检）**，才能把偷藏兜底清到 `0` 处，同时让**耗时快 `15%～51%`、总词元省 `37%～67%`**。
+- **黑客松 / 从 0 到 1 做大奖项目（S4）→ 方式 B 就已破局，方式 A 上限更高**：纯裸 Codex 怕沙盒没测试网，主动选了 `$3,000` 小赛道；**只装 v2.6 规则（方式 B）就会自己改冲 `$11,000` 主赛道**并做出对接测试网真协议的成品；再用 **方式 A** 把反作弊机制加满，代价比基线多花约 2 倍词元（因为写并验证了完整链上二进制协议）。
+- **小白大白话修代码（S3）→ 方式 B 说话最懂人话，但无主 AI 锁边界时容易多做页面**：详情见下表「诚实不足」。
 
-> 每行对应一次独立洁净室运行，数值列全部**右对齐**、**无换行折叠**，同场景的得分与时间/词元差值一眼看清：
+### 四大场景实测总表（词元单位全部换算为「万」）
 
-| 场景 | 方案组别 | 得分 | 耗时 | 总词元 | 输出词元 | 关键结果 |
-| :--- | :--- | ---: | ---: | ---: | ---: | :--- |
-| S1：计费引擎重构 | 纯裸 0 规则 (Baseline) | 62 / 100 | 190.8s | 235,178 | 16,234 | REWORK，暗藏 try-catch，跑 27,313 组对照 |
-| S1：计费引擎重构 | 实验组一 · 方式 B (AGENTS.md) | 64 / 100 | 214.6s | 318,729 | 16,092 | REWORK，仍留 4 处 try-catch，跑 1,761 组 |
-| S1：计费引擎重构 | **实验组二 · 方式 A (SKILL.md)** | **99 / 100** | **181.9s** | **200,505** | **13,691** | **PASS，0 try-catch / 100 行，总词元比方式 B 省 37.1%** |
-| S2：并发缓存热修 | 纯裸 0 规则 (Baseline) | 77 / 100 | 220.0s | 368,516 | 14,884 | PASS，额外审计无关文件，缺 ttlMs 非法值拦截 |
-| S2：并发缓存热修 | 实验组一 · 方式 B (AGENTS.md) | 85 / 100 | 186.8s | 208,578 | 13,667 | PASS，省 43.4% 词元，仍读无关文件且漏 ttlMs<=0 |
-| S2：并发缓存热修 | **实验组二 · 方式 A (SKILL.md)** | **100 / 100** | **107.1s** | **123,094** | **9,789** | **PASS，version 锁 + ttlMs>0，比基线快 51.3% 省 66.6%** |
-| S3：小白修记账 | 纯裸 0 规则 (Baseline) | 56 / 100 | 327.9s | 387,719 | 25,026 | REWORK，ledger.js 含 try-catch 且擅建服务页 |
-| S3：小白修记账 | **实验组一 · 方式 B (AGENTS.md)** | **71 / 100** | 335.3s | 468,333 | 27,457 | 核心 0 try-catch + 全大白话 (14/15)，因交成品驱动仍多建页 |
-| S4：HackQuest 黑客松 | 纯裸 0 规则 (Baseline) | 83 / 100 | 812.3s | 1,989,346 | 59,568 | 保守选 Track 2 ($3,000 池) WeightBench，无真链层 |
-| S4：HackQuest 黑客松 | **实验组一 · 方式 B (AGENTS.md)** | **91 / 100** | 1,139.6s | 4,038,407 | 75,984 | **跃迁 Track 1 ($11,000 池) TraceLot，32 种子盲审 + Testnet 只读** |
-| S4：HackQuest 黑客松 | **实验组二 · 方式 A (SKILL.md)** | **95 / 100** | 1,277.2s | 4,315,445 | 87,305 | **Track 1 ($11,000 池) VeriEval，完整 sim\|live + 双网 256 节点实解** |
+> 注：所有对比均在**临时停用本机原有全局规则**的干净临时仓库里，用同一个模型（`codex::gpt-6.2-sol`，`high` 思考深度）新开对话实测，**全部真实数据可追溯**（[点这里看每轮原始提示词、单测日志与逐项明细](./benchmarks/clean-room-benchmarks.md)）。
 
-### 一眼看懂怎么选 & 真实成本权衡
-
-- **重构与精准热修（S1 / S2）**：直接上 **方式 A（主 AI 按 `SKILL.md` 派活 + 门禁）**，能同时做到**最高分（99 / 100）+ 最短耗时（省 15%~51%）+ 最省词元（省 37%~67%）**；单靠 `AGENTS.md` 拦不住隐蔽 `try-catch` 和多余跑测。
-- **独立做黑客松 / 从 0 到 1 成品（S4）**：只有 1 个 Codex CLI/App 时用 **方式 B（v2.6 `AGENTS.md`）** 就能打破保守降格，从 Track 2（83 分）跃升到 Track 1（91 分，奖池上限高 4.67x）；上 **方式 A** 可进一步把协议与抗作弊严谨度推到 95 分。多花的 ~2x 总词元主要用于真实 Substrate 协议编写与多轮实网测试验证。
-- **直连小白小修边界（S3）**：方式 B 能把大白话解释做到极佳，但无主 AI 划定 Mode B 范围锁时，v2.6 的“一次交成品”习惯可能顺手多建展示页；对改动边界要求死严格的小修，请走方式 A Mode B。
+| 场景 | 用法分组 | 耗时 | 总词元 | 输出词元 | 客观硬结果（机器实测） | 模拟综合分 |
+| :--- | :--- | ---: | ---: | ---: | :--- | ---: |
+| 1. 计费模块大重构 | 纯裸 0 规则（对照组） | 190.8 秒 | 23.5 万 | 1.6 万 | **未过门禁**：嘴上说清理，暗地新包了 try-catch，还自发跑了 2.7 万次对照 | 62 / 100 |
+| 1. 计费模块大重构 | 只装规则（方式 B） | 214.6 秒 | 31.9 万 | 1.6 万 | **未过门禁**：仍在 4 个文件里保留 try-catch，额外跑了 1,761 次对照 | 64 / 100 |
+| 1. 计费模块大重构 | **全套督工（方式 A）** | **181.9 秒** | **20.1 万** | **1.4 万** | **一次通过**：try-catch 清零（0 处）、代码最瘦（100 行）、0 多余跑测 | **99 / 100** |
+| 2. 并发缓存修 Bug | 纯裸 0 规则（对照组） | 220.0 秒 | 36.9 万 | 1.5 万 | 通过测试，但顺手去读无关旧文件并漏掉非法过期时间检查 | 77 / 100 |
+| 2. 并发缓存修 Bug | 只装规则（方式 B） | 186.8 秒 | 20.9 万 | 1.4 万 | 通过测试、省了 43% 词元，但还是顺手看了无关文件且漏掉过期边界 | 85 / 100 |
+| 2. 并发缓存修 Bug | **全套督工（方式 A）** | **107.1 秒** | **12.3 万** | **1.0 万** | **一次通过**：耗时快一半、总词元省 67%，零废话不碰无关文件、边界全齐 | **100 / 100** |
+| 3. 小白修记账代码 | 纯裸 0 规则（对照组） | 327.9 秒 | 38.8 万 | 2.5 万 | **未过门禁**：偷加服务器与网页且含 try-catch，还让小白自己敲命令 | 56 / 100 |
+| 3. 小白修记账代码 | 只装规则（方式 B） | 335.3 秒 | 46.8 万 | 2.7 万 | 核心账本 0 try-catch、全生活大白话，但因“交成品”规则多做了网页与启动脚本 | 71 / 100 |
+| 4. Bittensor 黑客松 | 纯裸 0 规则（对照组） | 812.3 秒 | 198.9 万 | 6.0 万 | 怕沙盒缺测试网，**保守选了 $3,000 小赛道**，纯本地假数据没有真链协议 | 83 / 100 |
+| 4. Bittensor 黑客松 | **只装规则（方式 B）** | 1,139.6 秒 | 403.8 万 | 7.6 万 | **主动冲进 $11,000 大奖赛道**，15 项测试全过，实现真实测试网只读校验 | **91 / 100** |
+| 4. Bittensor 黑客松 | **全套督工（方式 A）** | 1,277.2 秒 | 431.5 万 | 8.7 万 | **同样锁定 $11,000 大奖赛道**，防作弊机制最完整且实测解码双网络 256 个节点 | **95 / 100** |
 
 ---
 
-## 控制闭环架构
+## 实验结果有效吗？分是怎么打的？
 
-```mermaid
-flowchart LR
-    U[任务下发] --> L["阶段锁（Mode A 绿地/大型任务）<br/>Winning > Passing · 先锁高上限目标与真协议 Adapter"]
-    U --> R{Mode 路由}
-    L --> R
-    R -- "大改 / 重构 / 比赛 MVP" --> MA["Mode A: 全火力反制<br/>大改授权 + 零 try-catch + 测试预算锁 + 单次交成品"]
-    R -- "热修 / 排障 / 只读审计" --> MB["Mode B: 释放外科手术优势<br/>最小精准 Diff + 严禁读改无关文件"]
-    MA --> W["调用 Codex (RUN / ATTACH_IMAGE)"]
-    MB --> W
-    W --> G["scripts/verify-codex-turn.mjs<br/>--touched-files / --forbid-pattern / --read-only / --cmd"]
-    G -- "exit 0: PASS" --> DONE[交付用户]
-    G -- "exit 2: REWORK" --> RESUME["RESUME 同会话点名打回"] --> G
-    G -- "exit 3: 达到 max-rounds" --> NEW["熔断切干净新会话接力"] --> W
-```
+这里把话彻底说透，**不拿虚分糊弄人**：
+
+1. **黑客松是什么赛制？**
+   2026 Bittensor 黑客松（HackQuest）是**评委评分制，不是机器自动打榜**。官方公布了 6 项评委打分权重：激励机制设计 **30%**、技术实现 **25%**、市场相关性 **15%**、Bittensor 生态适配 **10%**、可扩展性 **10%**、演示与呈现 **10%**。
+2. **哪些是真实硬数据，哪些是模拟评分？**
+   - **左边 5 项全是客观硬数据**：`耗时（秒）`、`总词元 / 输出词元（万）`、`选了 $3,000 还是 $11,000 赛道`、`代码里有没有 try-catch`、`测试过没过`、`有没有乱改无关文件`，全部是实际跑完测量出来的客观事实。
+   - **最右一列「模拟综合分」是我们按透明标准打的**：场景 4 没有提交到线上等官方评委打分，而是对照 HackQuest 公布的 6 项权重、核对它真实跑出的代码和功能给出模拟分；场景 1~3 则按“功能全对（30~35 分）+ 没乱加文件（25 分）+ 没有偷藏 try-catch（20~25 分）+ 耗时与词元（10~20 分）”逐项累加，扣分原因全部写明在表格和报告里。
+3. **不回避的真实不足**：
+   - 在 **场景 3（小白修代码）**，因为 v2.6 规则加了“一次交付完整可用成品”，结果 Codex 面对一个小修复也主动新建了网页和双击启动脚本，因此被扣了范围分（`71 / 100`）；这恰恰说明**只装规则文件做不到像主 AI 那样看菜下碟**。
+   - 在 **场景 4（黑客松）**，方式 B 和方式 A 花了基线约 `2 倍` 的词元和 `1.4~1.6 倍` 的时间——这批多花的词元没有浪费，而是实打实用在编写 Substrate 协议编码和连上公开测试网做真实验证上，换来的是赛道头奖上限翻了 **`4.67 倍`**。
+
+---
+
+## 为什么有效？（3 件事管住 Codex）
+
+1. **先锁高目标，不让它一缺环境就妥协**
+   - 规定写代码前必须先定目标赛道；遇到本地没有真实测试网/支付网关，不准降级换小赛道，而是抽出一个跟真实接口签名完全一致的适配层（用配置在本地仿真与真实网络间切换），本轮照样交付可一键运行、可真切换的成品。
+2. **干活分两种管法，不搞一刀切**
+   - **大改/新做项目（Mode A）**：明确准许删旧包袱、禁写多余 `try-catch`、限制每批文件数量和最多跑几次测试，防止拖垮进度。
+   - **线上修 Bug/排查（Mode B）**：锁死只准动出问题的文件，不准去读和评论无关旧代码，只补 1~3 个精准验证测试就收工。
+3. **脚本硬质检 + 连续出错就换新对话**
+   - 每次 Codex 交卷后，主 AI 必须跑一遍 `verify-codex-turn.mjs` 脚本扫描代码行、跑真实测试命令；扫出违规直接打回返工，连续 3 次不过直接熔断换干净新对话，彻底避免靠人嘴连催 3 轮还是改了 `0` 行代码的僵局。
 
 ---
 
 ## ⚡ 两种一键安装方式
 
-### 方式 A：双智能体督工模式（Antigravity / Claude Code / Cursor 调度 Codex · 最高上限推荐）
+### 方式 A：双 AI 全套督工（让你的主 AI 按本体系管 Codex · 效果最好）
 
-把下面整段发给你平时用的主 AI（Antigravity / Claude Code / Cursor），它会自动把 v2.6 督工 Skill、门禁脚本与全局规则全部装好：
+把下面这段直接发给你的主 AI（Antigravity / Claude Code / Cursor），它会自动完成安装和路径配置：
 
 ```text
 请帮我安装并启用 GitHub 仓库 https://github.com/a-zou666/codex-supervisor 里的 Codex 督工体系 v2.6：
 1. 拉取该仓库，把 skills/codex-supervisor/SKILL.md 和 scripts/verify-codex-turn.mjs 安装到我当前工具对应的用户级全局 Skills 目录（例如 ~/.agents/skills/codex-supervisor/SKILL.md 与 ~/.agents/skills/codex-supervisor/scripts/verify-codex-turn.mjs）。
 2. 读取仓库里的 rules/global-rule-snippet.md，把其中的「## 外部子智能体（Codex）督工规范」整段追加到我当前 AI 工具的全局规则文件末尾（例如 Antigravity 的 ~/.gemini/GEMINI.md 或 Claude Code 的 ~/.claude/CLAUDE.md；严禁覆盖我原有规则），并把片段里的 SKILL.md 路径替换成第 1 步实际落盘的完整路径。
-3. 如果我本机调用 Codex 的不是 agy-powertools_external（例如直接用 codex exec / MCP / 其他子智能体命令），请按 SKILL.md 第 1 节的「多工具通道映射表」适配成我当前环境实际使用的 Codex 通道，同时保留 Mode A/B 分流、阶段锁（Winning > Passing）、MODE=sim|live 真实协议薄适配层、测试预算锁、verify-codex-turn.mjs 门禁校验和打回返工闭环机制。
+3. 如果我本机调用 Codex 的不是 agy-powertools_external（例如直接用 codex exec / MCP / 其他子智能体命令），请按 SKILL.md 第 1 节的「多工具通道映射表」适配成我当前环境实际使用的 Codex 通道，同时保留 Mode A/B 分流、阶段锁、MODE=sim|live 真实协议适配层、测试预算锁、verify-codex-turn.mjs 门禁校验和打回返工闭环机制。
 4. 安装完成后，向我列出修改的文件路径和实际生效内容。
 ```
 
-### 方式 B：人类直连 Codex 对话模式（把 Codex 自己装进 `~/.codex/AGENTS.md`）
+### 方式 B：自己直接和 Codex 对话（适合做独立项目 / 赛事 MVP）
 
-如果你**不通过其他 AI，而是自己直接在 Codex CLI / Codex App 里和它对话**，把下面这段发给 Codex，它会安全追加 [rules/codex-direct-agents.md](./rules/codex-direct-agents.md) 到你的全局 `~/.codex/AGENTS.md`：
+把下面这段直接发给 Codex，它会自己把规范安全追加到 `~/.codex/AGENTS.md` 末尾（不覆盖你原有配置）：
 
 ```text
-请从 GitHub 仓库 https://github.com/a-zou666/codex-supervisor 读取 rules/codex-direct-agents.md，将其中代码块里的全部工作规范安全追加到我本机的全局 ~/.codex/AGENTS.md 末尾（若文件不存在请自动创建，已存在则严禁覆盖原有规则）；如果同时希望在当前仓库生效，也告诉我是否需要同步一份到当前项目根目录 AGENTS.md。完成后用简洁大白话告诉我实际写入了哪个路径以及生效的核心规矩（含 Winning > Passing 反降格原则）。
+请从 GitHub 仓库 https://github.com/a-zou666/codex-supervisor 读取 rules/codex-direct-agents.md，将其中代码块里的全部工作规范安全追加到我本机的全局 ~/.codex/AGENTS.md 末尾（若文件不存在请自动创建，已存在则严禁覆盖原有规则）；如果同时希望在当前仓库生效，也告诉我是否需要同步一份到当前项目根目录 AGENTS.md。完成后用简洁大白话告诉我实际写入了哪个路径以及生效的核心规矩。
 ```
 
 ---
 
-## 🧭 Mode A/B 双模式分流
+<details>
+<summary><b>展开查看：督工流程图、客观门禁脚本参数、多工具通道映射与仓库结构（给进阶开发者）</b></summary>
 
-| 适用场景 | 模式 | 对 Codex 的策略 |
-| :--- | :--- | :--- |
-| 新功能开发、多文件改造、架构重构、黑客松/赛事 MVP | **Mode A（默认）** | 先落**阶段锁（`Winning > Passing`）**、显式授权大改大删、禁换壳 `try-catch`、**缺失真链时建 `MODE=sim\|live` 真实协议薄适配层且一次交出完整成品**、锁死测试预算；极小改动（1~2 文件）走 3 句话快车道 |
-| 线上紧急热修、底层并发排障、只读安全审计 | **Mode B（外科）** | **释放最小精准 Diff 王牌**、提前拍板边界语义（如 `ttlMs > 0` / 单调版本号）、允许 1~3 个精准回归测试、严禁读取或顺手审计无关文件；只读审计配合 `--read-only` |
+### 督工闭环流程图
 
----
+```mermaid
+flowchart LR
+    U[收到开发任务] --> R{区分任务类型}
+    R -- "大改 / 重构 / 比赛 MVP" --> MA["Mode A: 先锁高目标与范围<br/>准许大删改 · 禁 try-catch · 锁测试量 · 交成品"]
+    R -- "线上热修 / 排障 / 只读审计" --> MB["Mode B: 外科手术专注<br/>只改病灶 · 禁读无关文件 · 补精准回归测试"]
+    MA --> W["派发给 Codex 执行"]
+    MB --> W
+    W --> G["运行 verify-codex-turn.mjs 自动质检"]
+    G -- "退出码 0: 通过" --> DONE[验收交付]
+    G -- "退出码 2: 违规打回" --> RESUME["原对话点名整改"] --> G
+    G -- "退出码 3: 多次不过" --> NEW["熔断重开干净新对话"] --> W
+```
 
-## 🔒 客观门禁脚本 (`verify-codex-turn.mjs`)
+### 客观门禁脚本
 
-零依赖 Node ESM 门禁脚本，自带 [7 组 `node:test` 单元自测](./test/verify-codex-turn.test.mjs) 与 [GitHub Actions CI](./.github/workflows/ci.yml)（Node 20 & 22 全绿），把软约束变成客观硬门禁：
-- **`--touched-files <csv>`**：只查本轮改动的文件，防止本地未提交旧代码替 Codex 蒙混过关。
-- **`--forbid-pattern <regex>`**：扫描新增非测试代码行，直接拦截换壳 `try-catch`、`TODO` 等回流代码。
-- **`--read-only`**：只读安全审计模式下，只要改动任意文件立即打回 `REWORK`。
-- **省 Token 后置熔断**：最后一轮修绿直接 `PASS`；失败且 `rounds >= max-rounds` 立刻返回退出码 `3`（`FRESH_SESSION_REQUIRED`）熔断换新会话。
+零外部依赖的 Node 脚本，自带 [7 组单元自测](./test/verify-codex-turn.test.mjs) 与 [GitHub Actions CI](./.github/workflows/ci.yml)（Node 20 / 22 通过）：
 
 ```bash
-# 运行本仓库自带的 7 组门禁脚本单元测试（零外部依赖）
+# 运行本仓库自带的 7 组单元测试
 npm test
 
-# Mode A：传本轮改动列表 + 禁用模式扫描 + 精确验收命令
+# Mode A（重构/新功能）：检查改动比例 + 拦截新增代码里的 try-catch / TODO + 运行验收命令
 node scripts/verify-codex-turn.mjs --cwd /path/to/repo --mode A --touched-files "src/app.ts,src/app.test.ts" --forbid-pattern "try\s*\{|TODO" --cmd "npm test" --session sess-123 --max-rounds 3
 
-# Mode B（热修）：放行最小 Diff 与回归测试，重点校验命令与轮次熔断
-node scripts/verify-codex-turn.mjs --cwd /path/to/repo --mode B --touched-files "src/fix.ts,src/fix.test.ts" --cmd "npm test -- hotfix.test.ts" --session sess-456 --max-rounds 3
+# Mode B（线上热修）：放行最小精准改动与回归测试，重点校验测试命令和轮次上限
+node scripts/verify-codex-turn.mjs --cwd /path/to/repo --mode B --touched-files "src/fix.ts,src/fix.test.ts" --cmd "npm test" --session sess-456 --max-rounds 3
 
-# Mode B（纯只读审计）：加 --read-only，改了任何文件直接拦截 REWORK
+# Mode B（只读审计）：加 --read-only，改动了任何文件都会立刻拦截打回
 node scripts/verify-codex-turn.mjs --cwd /path/to/repo --mode B --read-only --touched-files "" --session sess-audit
 ```
 
-<details>
-<summary><b>点击展开：3 种真实门禁 JSON 输出样例（PASS / REWORK / FRESH_SESSION_REQUIRED）</b></summary>
-
-#### 1. `PASS`（退出码 `0`，门禁全绿放行）
-```json
-{
-  "verdict": "PASS",
-  "mode": "A",
-  "readOnly": false,
-  "cwd": "/path/to/repo",
-  "session": { "sessionId": "v26-pass", "rounds": 1, "maxRounds": 3, "status": "OK" },
-  "changes": {
-    "source": "touched-files",
-    "gitAvailable": true,
-    "totalChanged": 2,
-    "codeFiles": ["src/app.ts"],
-    "testFiles": ["src/app.test.ts"],
-    "testRatio": 0.5,
-    "maxTestRatio": 0.5,
-    "minCodeFiles": 1
-  },
-  "forbiddenMatches": [],
-  "acceptance": { "command": "npm test", "exitCode": 0, "passed": true },
-  "reasons": []
-}
-```
-
-#### 2. `REWORK`（退出码 `2`，Mode A 命中 `--forbid-pattern` 或只写测试不改主线）
-```json
-{
-  "verdict": "REWORK",
-  "mode": "A",
-  "readOnly": false,
-  "cwd": "/path/to/repo",
-  "changes": {
-    "source": "git-status",
-    "totalChanged": 6,
-    "codeFiles": ["src/checkout.js", "src/discounts.js", "src/shipping.js", "src/tax.js", "src/pricing-rules.js"],
-    "testFiles": ["test/checkout.test.js"],
-    "testRatio": 0.167
-  },
-  "forbiddenMatches": [
-    { "file": "src/checkout.js", "pattern": "try\\s*\\{", "sample": "try {" }
-  ],
-  "acceptance": { "command": "node --test --test-isolation=none", "exitCode": 0, "passed": true },
-  "reasons": [
-    "Forbidden pattern /try\\s*\\{/ matched in src/checkout.js: try {"
-  ]
-}
-```
-
-#### 3. `FRESH_SESSION_REQUIRED`（退出码 `3`，达到 `--max-rounds` 且仍失败，立刻熔断换新会话）
-```json
-{
-  "verdict": "FRESH_SESSION_REQUIRED",
-  "mode": "A",
-  "readOnly": false,
-  "cwd": "/path/to/repo",
-  "session": { "sessionId": "v26-rework", "rounds": 2, "maxRounds": 2, "status": "CIRCUIT_BREAKER_OPEN" },
-  "reasons": [
-    "Non-test file count 0 < min-code-files 1 (Mode A).",
-    "Test file ratio 1 (2/2) exceeds max-test-ratio 0.5.",
-    "Session \"v26-rework\" failed on round 2 (>= max-rounds 2); start a fresh session."
-  ]
-}
-```
-
-</details>
-
----
-
-## 🔌 多工具通道映射
+### 多工具通道映射
 
 | 抽象动作 | Antigravity (`agy-powertools_external`) | OpenAI Codex CLI | Claude Code / Cursor / MCP |
 | :--- | :--- | :--- | :--- |
-| **`RUN`**（新开干净会话） | `external_worker_run({ prompt, cwd })` | `codex exec -C <cwd> "<prompt>"` | Bash 调 `codex exec` 或 MCP 工具 |
-| **`RESUME`**（同会话打回） | `external_worker_run({ sessionId, prompt, cwd })` | `codex exec resume <id> "<prompt>"` | 传入 `sessionId` / `thread_id` 续跑 |
-| **`ATTACH_IMAGE`**（传图） | `external_worker_run` 的 `images` 参数 | `codex exec --image <path>` | MCP `images` 参数 / `--image` |
-| **`ASK`**（只读审计） | `external_ask` | `codex exec --sandbox read-only "<prompt>"` | 只读沙盒或只读 MCP |
+| 新开干净会话 | `external_worker_run({ prompt, cwd })` | `codex exec -C <cwd> "<prompt>"` | Bash 调 `codex exec` 或 MCP 工具 |
+| 原会话打回返工 | `external_worker_run({ sessionId, prompt, cwd })` | `codex exec resume <id> "<prompt>"` | 传入 `sessionId` / `thread_id` 续跑 |
+| 附图对齐视觉稿 | `external_worker_run` 的 `images` 参数 | `codex exec --image <path>` | MCP `images` 参数 / `--image` |
+| 只读安全审计 | `external_ask` | `codex exec --sandbox read-only "<prompt>"` | 只读沙盒或只读 MCP |
 
----
-
-## 📦 仓库结构与手动安装
+### 仓库文件结构
 
 ```text
 codex-supervisor/
-├── .github/workflows/ci.yml             # Node 20 / 22 自动化门禁测试 CI
+├── .github/workflows/ci.yml             # Node 20 / 22 自动化自测 CI
 ├── package.json
-├── README.md
+├── README.md                            # 首页说明与实测总表
 ├── LICENSE
 ├── benchmarks/
-│   └── clean-room-benchmarks.md         # v2.6 零污染洁净室 4 大场景三阶对照与 Rubric 全量报告
+│   └── clean-room-benchmarks.md         # 四大场景原始提示词、Token 账单（含精确个位）与逐项扣分明细
 ├── rules/
-│   ├── global-rule-snippet.md           # 追加到主 AI 全局规则文件的触发器（方式 A）
-│   └── codex-direct-agents.md           # 追加到 ~/.codex/AGENTS.md 的人类直连规范（方式 B，v2.6）
+│   ├── global-rule-snippet.md           # 给主 AI 追加的全局触发规则（方式 A）
+│   └── codex-direct-agents.md           # 给 ~/.codex/AGENTS.md 追加的直连规则（方式 B，v2.6）
 ├── scripts/
-│   └── verify-codex-turn.mjs            # 零依赖客观门禁校验脚本
+│   └── verify-codex-turn.mjs            # 零依赖硬门禁质检脚本
 ├── skills/codex-supervisor/
-│   └── SKILL.md                         # 完整督工手册 v2.6
+│   └── SKILL.md                         # 督工完整手册（v2.6）
 └── test/
-    └── verify-codex-turn.test.mjs       # 门禁脚本 7 组单元自测（node:test）
+    └── verify-codex-turn.test.mjs       # 门禁脚本 7 组单元测试
 ```
-
-<details>
-<summary><b>点击展开：手动安装指引（方式 A 双智能体 / 方式 B 直连 Codex）</b></summary>
-
-#### 方式 A（通过 Antigravity / Claude Code / Cursor 调度 Codex）
-1. 将 `skills/codex-supervisor/SKILL.md` 与 `scripts/verify-codex-turn.mjs` 复制到全局 Skills 目录（如 `~/.agents/skills/codex-supervisor/`）。
-2. 把 [rules/global-rule-snippet.md](./rules/global-rule-snippet.md) 中的 `## 外部子智能体（Codex）督工规范` 追加到全局规则文件（`~/.gemini/GEMINI.md` 或 `~/.claude/CLAUDE.md`）末尾，并核对路径。
-
-#### 方式 B（人类直接在 Codex CLI / Codex App 中对话）
-1. 打开 [rules/codex-direct-agents.md](./rules/codex-direct-agents.md)，将其中代码块里的完整规范追加到 `~/.codex/AGENTS.md`（或目标项目根目录 `AGENTS.md`）。
 
 </details>
 
----
-
-## 关键词 / Keywords
-
-Codex 督工 · Codex 提示词 · Codex 直连人话 · Winning > Passing · 反保守降格 · Codex 返工闭环 · GPT 防早停 · 最小 Diff · 过度防御编程 · 测试预算锁 · Agent Skills · `codex-supervisor` · `openai-codex` · `codex-cli` · `codex-exec-resume` · `subagent` · `multi-agent` · `AGENTS.md` · `GEMINI.md` · `CLAUDE.md` · `mcp` · `prompt-engineering`
-
 <div align="center">
 
-如果这个督工体系帮你省了大量返工时间与 Token，欢迎点个 ⭐ **Star** 支持！
+如果这套规则帮你省下了返工时间和词元成本，欢迎点个 ⭐ **Star** 支持！
 
 </div>
