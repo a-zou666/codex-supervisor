@@ -65,16 +65,17 @@ function settleOrder(order: Order) {
 
 ## 快速上手
 
-按你的使用方式选一档即可，**直连规则与外部督工无需同时安装**：
+按你的日常习惯选一种就行，**直连规则和外部督工装在不同文件里，按工具分装完全不冲突**：
 
-| 你想怎么用 | 适合场景 | 怎么接入 |
-| :--- | :--- | :--- |
-| **1. 只用核心规则** | 人类直连 Codex CLI / Desktop 写代码 | 复制 [`rules/codex-direct-agents.md`](rules/codex-direct-agents.md) 到 `~/.codex/AGENTS.md` 或项目根目录 |
-| **2. 加上客观验收脚本** | 核心模块改动，需要独立核对 `git diff` 与测试 | 在每轮结束后按需运行 [`scripts/verify-codex-turn.mjs`](scripts/verify-codex-turn.mjs) |
-| **3. 启用外部督工 Skill** | 用 Claude Code / Cursor / Antigravity 编排 Codex | 安装 [`skills/codex-supervisor/SKILL.md`](skills/codex-supervisor/SKILL.md) 并追加 [`rules/global-rule-snippet.md`](rules/global-rule-snippet.md) |
+| 你的使用习惯 | 怎么装 |
+| :--- | :--- |
+| **1. 只直连 Codex** | 把 [`rules/codex-direct-agents.md`](rules/codex-direct-agents.md) 代码围栏内正文追加到 `~/.codex/AGENTS.md`（或项目 `AGENTS.md`） |
+| **2. 只用别的主控跑 Codex** | 把 `skills/codex-supervisor/` 装到 `~/.agents/skills/codex-supervisor/`，并把 [`rules/global-rule-snippet.md`](rules/global-rule-snippet.md) 追加到该主控的全局规则文件 |
+| **3. 两种都会用（推荐混用）** | **按工具分开装**：Codex 装方式 1，别的主控（Antigravity / Claude Code / Cursor / Qoder / Grok 等）装方式 2，各生效各的 |
+
+> 唯一红线：**不要把 `rules/global-rule-snippet.md` 写进 `~/.codex/AGENTS.md`**。如果你偶尔想让 Codex 自己控另一个 Codex，只装好 `~/.agents/skills/codex-supervisor/`，需要时口头让它启用即可。
 
 ---
-
 ## 可选客观验收脚本
 
 [`scripts/verify-codex-turn.mjs`](scripts/verify-codex-turn.mjs) 是零依赖 Node.js 脚本。它检查工作区改动、可选的禁止项和验收命令；提供 `--session` 时，还能在连续失败达到阈值后提示重开会话。它只能证明配置的检查项和命令结果，不能单独证明设计正确。
@@ -120,59 +121,42 @@ node scripts/verify-codex-turn.mjs \
 
 当主控 AI 需要把复杂任务委派给 Codex，并按需核验交付时，加载 [`skills/codex-supervisor/SKILL.md`](skills/codex-supervisor/SKILL.md) 即可。具体的任务分流、范围约束和多轮优化方法都收在 Skill 内；简单任务直接使用核心规则即可。
 
-## 安装、更新与卸载
+## AI 一键安装 / 更新 / 卸载
 
-不想手动复制文件？把下面对应的提示词发给 Claude Code、Cursor、Antigravity 或 Codex CLI。安装方式二选一；更新只处理已经安装的部分。
+直接把下面对应的提示词发给你的 AI 助手即可（支持 Antigravity、Claude Code、Codex、Cursor、Qoder、Grok 等任意支持本地文件的客户端）。
 
 ### 安装
 
 ```text
-请从 https://github.com/a-zou666/codex-supervisor 安装 codex-supervisor。
-
-先询问我选择哪一种安装方式，不要同时安装：
-1. Codex 直连规则：读取 rules/codex-direct-agents.md，只取代码围栏内的规则正文，追加到 ~/.codex/AGENTS.md，或当前项目根目录的 AGENTS.md。
-2. 外部督工 Skill：将 skills/codex-supervisor/ 安装到 ~/.agents/skills/codex-supervisor/，并把 rules/global-rule-snippet.md 中的规则正文追加到当前主控 AI 的全局规则文件。Antigravity 使用 ~/.gemini/GEMINI.md；Claude Code 使用 ~/.claude/CLAUDE.md；其他客户端先确认其实际规则文件位置。
-
-保留目标文件的所有原有内容。新增规则必须放进 <!-- codex-supervisor:start --> 和 <!-- codex-supervisor:end --> 标记之间；若标记已存在，就原位替换区块，不重复追加。不得覆盖整个规则文件。
-
-严禁创建备份文件或备份目录，包括 .bak、.backup、.old、带时间戳的副本和临时备份目录。直接原地修改。完成后只汇报实际写入的路径和选择的安装方式。
+请从 [https://github.com/a-zou666/codex-supervisor](https://github.com/a-zou666/codex-supervisor) 安装 codex-supervisor：
+1. 先问我选择哪一种：
+   - 方式 1（只装 Codex 直连）：只取 rules/codex-direct-agents.md 代码围栏内的正文，追加到 ~/.codex/AGENTS.md（或当前项目根目录 AGENTS.md）。
+   - 方式 2（只装外部督工）：将 skills/codex-supervisor/ 复制到 ~/.agents/skills/codex-supervisor/，并将 rules/global-rule-snippet.md 正文追加到当前主控 AI 的全局规则文件（例如 Antigravity 为 ~/.gemini/GEMINI.md，Claude Code 为 ~/.claude/CLAUDE.md；Cursor、Qoder、Grok 等其他工具请先确认其实际生效的全局或项目规则文件路径再写入）。
+   - 方式 3（两者都要，按工具分开装）：同时完成方式 1 和方式 2，但各自写入对应文件，互不混写。
+2. 严禁将 rules/global-rule-snippet.md 写入 ~/.codex/AGENTS.md（若当前主控本身就是 Codex，仅安装 ~/.agents/skills/codex-supervisor/，不要把督工触发规则写入 ~/.codex/AGENTS.md）。
+3. 保留目标文件原有内容，用 <!-- codex-supervisor:start --> 和 <!-- codex-supervisor:end --> 包裹新增段落；若已存在该标记，原位替换不重复追加。
+4. 你自身严禁在目标目录创建 .bak、.backup、.old、时间戳副本或备份目录；宿主客户端自带的撤销/快照目录不要去碰。完成后汇报实际写入路径。
 ```
 
 ### 更新
 
 ```text
-请把本机已安装的 codex-supervisor 更新到 https://github.com/a-zou666/codex-supervisor 的最新版本。
-
-先检查已安装的部分，只更新已经存在的组件，不要擅自启用另一种安装方式：
-- ~/.codex/AGENTS.md 或当前项目 AGENTS.md 中的 Codex 直连规则区块
-- ~/.agents/skills/codex-supervisor/ 中的 Skill 文件
-- ~/.gemini/GEMINI.md、~/.claude/CLAUDE.md 或其他主控 AI 全局规则文件中的触发区块
-- 其他项目中单独复制安装的 scripts/verify-codex-turn.mjs
-
-规则文件只替换 <!-- codex-supervisor:start --> 与 <!-- codex-supervisor:end --> 之间的内容，并保留文件其他部分。若旧版没有标记，只能在能明确识别 codex-supervisor 原有段落时替换并补上标记；无法确认边界时先询问我，不要猜测删除。Skill 目录和单独安装的脚本直接原地更新。
-
-严禁创建备份文件或备份目录，包括 .bak、.backup、.old、带时间戳的副本和临时备份目录。完成后汇报实际更新的路径及变化。
+请把本地已安装的 codex-supervisor 更新到 [https://github.com/a-zou666/codex-supervisor](https://github.com/a-zou666/codex-supervisor) 最新版本：
+1. 检查本机实际已安装的组件（~/.codex/AGENTS.md、项目 AGENTS.md、~/.agents/skills/codex-supervisor/ 以及当前和常用主控客户端的全局规则文件），只更新已存在的部分，不要擅自安装未启用过的方式。
+2. 规则文件只原位替换 <!-- codex-supervisor:start --> 到 <!-- codex-supervisor:end --> 之间的区块（保留其他配置）；Skill 目录直接原位覆盖更新。
+3. 你自身严禁创建任何 .bak、.backup、.old 或时间戳备份；宿主客户端自带的撤销/快照目录不要去碰。完成后汇报实际更新路径。
 ```
 
 ### 卸载
 
 ```text
-请卸载本机安装的 codex-supervisor，并保留其他用户配置。
-
-1. 如果 ~/.agents/skills/codex-supervisor/ 存在，删除该 Skill 目录。
-2. 检查 ~/.codex/AGENTS.md、当前项目及其他项目的 AGENTS.md、~/.gemini/GEMINI.md、~/.claude/CLAUDE.md 和其他已识别的主控规则文件。只移除 <!-- codex-supervisor:start --> 与 <!-- codex-supervisor:end --> 之间的区块；对没有标记的旧版，只在能明确识别其专属段落时移除。完整保留其余内容。
-3. 若清理后某规则文件为空，不要自行删除，先询问我。
-4. 删除单独复制到项目中的 scripts/verify-codex-turn.mjs；不要删除来源仓库里的文件。
-
-严禁创建备份文件、.bak/.backup/.old 副本、时间戳副本或回收目录。若无法确认某段是否属于 codex-supervisor，先询问，不要误删。
-
-完成后列出实际清理的路径，并检查是否还有带上述标记或明确属于 codex-supervisor 的残留。
+请卸载本机的 codex-supervisor：
+1. 若存在 ~/.agents/skills/codex-supervisor/，直接删除该目录；不删除本地克隆的来源仓库。
+2. 检查 ~/.codex/AGENTS.md、当前项目 AGENTS.md 以及当前和常用主控客户端的全局规则文件（如 Antigravity、Claude Code、Cursor、Qoder、Grok 等），仅移除 <!-- codex-supervisor:start --> 到 <!-- codex-supervisor:end --> 区块（或旧版 codex-supervisor 专属段落），保留用户其他配置。
+3. 你自身严禁创建任何 .bak、.backup、.old 或时间戳备份，也不要去碰宿主客户端自带的撤销/快照目录。完成后列出清理路径并确认无残留。
 ```
 
-如果通过 Git 克隆了本仓库，更新仓库文件可在仓库目录运行 `git pull --ff-only`；这只更新克隆的仓库，不会自动同步此前复制到其他位置的组件。
-
 ---
-
 ## 项目结构
 
 ```text
