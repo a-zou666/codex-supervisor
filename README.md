@@ -51,7 +51,7 @@ function settleOrder(order: Order) {
 // 暴露非法状态，补齐上游契约与边界校验
 function settleOrder(order: Order) {
   if (!isValidTier(order.tier)) {
-    throw new Error(`Invalid tier: ${order.tier}`);
+    throw new Error("Invalid tier");
   }
   return calcDiscount(order.tier);
 }
@@ -77,12 +77,11 @@ function settleOrder(order: Order) {
 
 ## 可选客观验收脚本
 
-[`scripts/verify-codex-turn.mjs`](scripts/verify-codex-turn.mjs) 是零依赖 Node.js 脚本。它检查工作区改动、可选的禁用模式和验收命令；提供 `--session` 时，还能在连续失败达到阈值后提示重开会话。它只能证明配置的检查项和命令结果，不能单独证明设计正确。
+[`scripts/verify-codex-turn.mjs`](scripts/verify-codex-turn.mjs) 是零依赖 Node.js 脚本。它检查工作区改动、可选的禁止项和验收命令；提供 `--session` 时，还能在连续失败达到阈值后提示重开会话。它只能证明配置的检查项和命令结果，不能单独证明设计正确。
 
 ```bash
 node scripts/verify-codex-turn.mjs \
   --cwd /path/to/repo \
-  --mode B \
   --session task-001 \
   --cmd "npm test"
 ```
@@ -100,7 +99,7 @@ node scripts/verify-codex-turn.mjs \
 | :--- | :--- |
 | `--cwd <path>` | 目标仓库目录，默认当前目录 |
 | `--session <id>` | 会话 ID，用于记录连续失败轮数 |
-| `--mode <A\|B>` | A 为实现/重构检查，B 为排障/热修/审计检查 |
+| `--mode <A\|B>` | 兼容用的门禁档位：A 检查实现改动，B 放宽为排障/审计检查；不代表协作流程 |
 | `--read-only` | 只读审计模式；工作区有改动则失败 |
 | `--touched-files <list>` | 指定本轮改动文件 CSV；传空字符串表示无改动 |
 | `--forbid-pattern <regex>` | 扫描新增代码行，可重复传入 |
@@ -111,7 +110,7 @@ node scripts/verify-codex-turn.mjs \
 | `--reset-session <id>` | 清除指定会话失败计数并退出 |
 | `--help` | 显示帮助 |
 
-草稿中可能出现与当前脚本不一致的参数名；脚本不支持 `--repo`、`--test-cmd`、`--max-files` 或 `--max-lines`。完整参数以 `--help` 输出为准。
+脚本不支持 `--repo`、`--test-cmd`、`--max-files` 或 `--max-lines`。完整参数以 `--help` 输出为准。
 
 </details>
 
@@ -120,6 +119,33 @@ node scripts/verify-codex-turn.mjs \
 ## 可选外部督工 Skill
 
 当主控 AI 需要把复杂任务委派给 Codex，并按需核验交付时，加载 [`skills/codex-supervisor/SKILL.md`](skills/codex-supervisor/SKILL.md) 即可。具体的任务分流、范围约束和多轮优化方法都收在 Skill 内；简单任务直接使用核心规则即可。
+
+## 安装、更新与卸载
+
+按上面的使用方式安装所需部分即可，不需要把所有组件都装上。
+
+### 直连规则
+
+打开 [`rules/codex-direct-agents.md`](rules/codex-direct-agents.md)，只复制其中代码围栏里的规则正文，追加到 `~/.codex/AGENTS.md`，或放进目标项目的 `AGENTS.md`。不要用它覆盖已有文件。
+
+- **更新**：从新版本规则文件复制正文，替换之前追加的那一段。
+- **卸载**：只删除之前追加的规则段，保留 `AGENTS.md` 中其他内容。
+
+### 外部督工 Skill
+
+把 [`skills/codex-supervisor/`](skills/codex-supervisor/) 文件夹复制到 `~/.agents/skills/codex-supervisor/`，再把 [`rules/global-rule-snippet.md`](rules/global-rule-snippet.md) 中的规则段追加到所用主控 AI 的全局规则文件。支持位置见该文件开头。不要覆盖全局规则文件。
+
+- **更新**：用新版本替换 `~/.agents/skills/codex-supervisor/` 中的 Skill 文件；检查新版触发片段后，只更新全局文件里对应的那一段。
+- **卸载**：删除 `~/.agents/skills/codex-supervisor/` 文件夹，并从全局规则文件中删除本项目追加的触发段；不要删除整个全局规则文件。
+
+### 验收脚本
+
+脚本无需全局安装。从仓库根目录运行即可；要在其他项目复用时，复制 `scripts/verify-codex-turn.mjs` 到项目内并用 Node.js 执行。
+
+- **更新**：从新版本仓库复制并替换该脚本。
+- **卸载**：删除复制到项目里的 `verify-codex-turn.mjs`；不会改动项目其他文件。
+
+如果通过 Git 克隆了本仓库，更新仓库文件可在仓库目录运行 `git pull --ff-only`，再按上面的更新步骤同步已安装部分。
 
 ---
 
