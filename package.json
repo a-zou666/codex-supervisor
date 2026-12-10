@@ -4,6 +4,9 @@
   "private": true,
   "description": "Supervision playbook, human-friendly AGENTS.md rules, and zero-dependency objective gate for Codex / GPT coding agents.",
   "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "test": "node --test"
   },

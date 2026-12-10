@@ -128,10 +128,10 @@ node scripts/verify-codex-turn.mjs \
 ### 安装
 
 ```text
-请从 [https://github.com/a-zou666/codex-supervisor](https://github.com/a-zou666/codex-supervisor) 安装 codex-supervisor：
+请从 https://github.com/a-zou666/codex-supervisor 安装 codex-supervisor：
 1. 先问我选择哪一种：
    - 方式 1（只装 Codex 直连）：只取 rules/codex-direct-agents.md 代码围栏内的正文，追加到 ~/.codex/AGENTS.md（或当前项目根目录 AGENTS.md）。
-   - 方式 2（只装外部督工）：将 skills/codex-supervisor/ 复制到 ~/.agents/skills/codex-supervisor/，并将 rules/global-rule-snippet.md 正文追加到当前主控 AI 的全局规则文件（例如 Antigravity 为 ~/.gemini/GEMINI.md，Claude Code 为 ~/.claude/CLAUDE.md；Cursor、Qoder、Grok 等其他工具请先确认其实际生效的全局或项目规则文件路径再写入）。
+   - 方式 2（只装外部督工）：将 skills/codex-supervisor/ 复制到 ~/.agents/skills/codex-supervisor/，将 scripts/verify-codex-turn.mjs 复制到 ~/.agents/skills/codex-supervisor/scripts/verify-codex-turn.mjs，并只取 rules/global-rule-snippet.md 代码围栏内正文追加到当前主控 AI 的全局规则文件（例如 Antigravity 为 ~/.gemini/GEMINI.md，Claude Code 为 ~/.claude/CLAUDE.md；Cursor、Qoder、Grok 等其他工具请先确认其实际生效的全局或项目规则文件路径再写入）。
    - 方式 3（两者都要，按工具分开装）：同时完成方式 1 和方式 2，但各自写入对应文件，互不混写。
 2. 严禁将 rules/global-rule-snippet.md 写入 ~/.codex/AGENTS.md（若当前主控本身就是 Codex，仅安装 ~/.agents/skills/codex-supervisor/，不要把督工触发规则写入 ~/.codex/AGENTS.md）。
 3. 保留目标文件原有内容，用 <!-- codex-supervisor:start --> 和 <!-- codex-supervisor:end --> 包裹新增段落；若已存在该标记，原位替换不重复追加。
@@ -141,9 +141,9 @@ node scripts/verify-codex-turn.mjs \
 ### 更新
 
 ```text
-请把本地已安装的 codex-supervisor 更新到 [https://github.com/a-zou666/codex-supervisor](https://github.com/a-zou666/codex-supervisor) 最新版本：
+请把本地已安装的 codex-supervisor 更新到 https://github.com/a-zou666/codex-supervisor 最新版本：
 1. 检查本机实际已安装的组件（~/.codex/AGENTS.md、项目 AGENTS.md、~/.agents/skills/codex-supervisor/ 以及当前和常用主控客户端的全局规则文件），只更新已存在的部分，不要擅自安装未启用过的方式。
-2. 规则文件只原位替换 <!-- codex-supervisor:start --> 到 <!-- codex-supervisor:end --> 之间的区块（保留其他配置）；Skill 目录直接原位覆盖更新。
+2. 规则文件只原位替换 <!-- codex-supervisor:start --> 到 <!-- codex-supervisor:end --> 之间的区块（保留其他配置）；Skill 目录直接原位覆盖更新，并将仓库 scripts/verify-codex-turn.mjs 覆盖复制到 ~/.agents/skills/codex-supervisor/scripts/verify-codex-turn.mjs（仅当该 Skill 目录已安装时）。
 3. 你自身严禁创建任何 .bak、.backup、.old 或时间戳备份；宿主客户端自带的撤销/快照目录不要去碰。完成后汇报实际更新路径。
 ```
 
