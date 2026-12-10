@@ -105,13 +105,13 @@ node scripts/verify-codex-turn.mjs \
 | `--touched-files <list>` | 指定本轮改动文件 CSV；传空字符串表示无改动 |
 | `--forbid-pattern <regex>` | 扫描新增代码行，可重复传入 |
 | `--cmd <command>` | 可选；由脚本执行并检查退出码的验收命令 |
-| `--max-test-ratio <0..1>` | Mode A 测试文件占改动文件比例上限 |
-| `--min-code-files <n>` | Mode A 至少需要改动的非测试文件数 |
+| `--max-test-ratio <0..1>` | `A` 检查档下测试文件占改动文件比例上限 |
+| `--min-code-files <n>` | `A` 检查档下至少需要改动的非测试文件数 |
 | `--max-rounds <n>` | 连续失败达到此值时返回退出码 3，默认 3 |
 | `--reset-session <id>` | 清除指定会话失败计数并退出 |
 | `--help` | 显示帮助 |
 
-脚本目前没有 `--repo`、`--test-cmd`、Mode C、`--max-files` 或 `--max-lines` 参数；Mode C 是 Skill 的工作流程，不是脚本校验档位。
+草稿中可能出现与当前脚本不一致的参数名；脚本不支持 `--repo`、`--test-cmd`、`--max-files` 或 `--max-lines`。完整参数以 `--help` 输出为准。
 
 </details>
 
@@ -119,20 +119,7 @@ node scripts/verify-codex-turn.mjs \
 
 ## 可选外部督工 Skill
 
-当主控 AI 需要把复杂重构、线上热修或竞赛打榜委派给 Codex 时，[`SKILL.md`](skills/codex-supervisor/SKILL.md) 提供三种按需分流模式：
-
-- **Mode A（实现与较大改造）**：按根因定范围，必要时重构；不强迫扩大 Diff。
-- **Mode B（外科排障）**：聚焦高风险 Bug 修复与只读审计，控制改动范围。
-- **Mode C（多轮打榜）**：算法与指标迭代，主控提供失分证据并监测回归，不替模型做算法决策。
-
-<details>
-<summary>展开查看 Mode A / Mode B 流转图</summary>
-
-<p align="center">
-  <img src="assets/two-modes-flow.png" alt="Mode A / Mode B 流转流程图" width="85%" />
-</p>
-
-</details>
+当主控 AI 需要把复杂任务委派给 Codex，并按需核验交付时，加载 [`skills/codex-supervisor/SKILL.md`](skills/codex-supervisor/SKILL.md) 即可。具体的任务分流、范围约束和多轮优化方法都收在 Skill 内；简单任务直接使用核心规则即可。
 
 ---
 
@@ -142,5 +129,5 @@ node scripts/verify-codex-turn.mjs \
 codex-supervisor/
 ├── rules/     # Codex 直连规则与主控触发片段
 ├── scripts/   # 零依赖客观验收与连续失败熔断脚本
-└── skills/    # Mode A/B/C 外部督工手册
+└── skills/    # 外部委派与验收的进阶手册
 ```
