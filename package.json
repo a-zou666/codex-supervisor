@@ -1,6 +1,6 @@
 {
   "name": "codex-supervisor",
-  "version": "2.3.0",
+  "version": "3.0.0",
   "private": true,
   "description": "Supervision playbook, human-friendly AGENTS.md rules, and zero-dependency objective gate for Codex / GPT coding agents.",
   "type": "module",

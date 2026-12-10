@@ -1,13 +1,13 @@
 ---
 name: codex-supervisor
 description: >-
-  Mandatory v3 supervision playbook for delegating to Codex / GPT coding agents
+  Optional v3 supervision playbook for delegating to Codex / GPT coding agents
   across Antigravity (agy-powertools_external), OpenAI Codex CLI, Claude Code,
   Cursor, and MCP wrappers, regardless of underlying model name. Supports Mode A
   (full-scope implementation/refactor), Mode B (surgical debug/hotfix/audit),
   and Mode C (multi-round benchmark/algorithm optimization via blind-spot radar
   and exploration-window gates), plus batch granularity guardrails and test budgets.
-  (凡调用任何 Codex 通道派活必读：支持 Mode A/B/C 三模式分流、多工具通道映射、Batch 粒度护栏、测试预算锁、半脚本门禁与探索窗口回滚闭环。)
+  (按需用于 Codex 委派：提供 Mode A/B/C 分流、多工具通道映射、任务拆分、验收与探索回滚参考。)
 ---
 
 # Codex 外部子智能体督工手册 v3（100x 杠杆版）
@@ -16,9 +16,9 @@ description: >-
 
 ---
 
-## 1. 触发范围与多工具通道映射表
+## 1. 适用场景与多工具通道映射表
 
-- **全量强制触发**：只要主 Agent 通过任何 Codex 外部通道派活（**不限底层模型名称**），一律先按本手册执行。
+- **按需使用**：当主 Agent 需要委派较复杂的实现、排障或多轮优化任务时，可参考本手册；简单任务无需套用完整流程。用户明确要求使用督工流程时，再按对应模式执行。
 - 不同 AI 宿主工具调用 Codex 的动作等价映射如下（下文统称 `RUN` / `RESUME` / `ATTACH_IMAGE` / `ASK`）：
 
 | 抽象动作 | Antigravity (`agy-powertools_external`) | OpenAI Codex CLI | Claude Code / Cursor / 自定义 MCP |

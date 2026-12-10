@@ -65,4 +65,5 @@ node scripts/verify-codex-turn.mjs --help
 - [直连规则](./rules/codex-direct-agents.md)：直接与 Codex 对话时参考。
 - [督工 Skill](./skills/codex-supervisor/SKILL.md)：委派 Codex 时参考，含 Mode A/B/C。
 - [验收脚本](./scripts/verify-codex-turn.mjs)：按需使用的命令与改动核查器。
-- [完整实测报告](./benchmarks/clean-room-benchmarks.md)：任务、数据、评分标准与局限。
+
+想看完整实验数据与评分细节：[打开实测报告](./benchmarks/clean-room-benchmarks.md)
