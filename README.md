@@ -1,69 +1,146 @@
-# Codex Supervisor
+<div align="center">
 
-**核心想法：让 GPT 正面处理问题，不要用“看起来稳妥”的做法掩盖错误或绕开目标。**
+# codex-supervisor
 
-它不是“禁止防御代码”的清单，也不是要求每个任务都走一套复杂督工流程。先把问题解决好；需要时，再用验收脚本核对改动和测试证据。
+**让 GPT / Codex 正面解决根因，而不是用“看起来稳妥”的防御代码掩盖错误。**
+
+[![CI](https://github.com/a-zou666/codex-supervisor/actions/workflows/ci.yml/badge.svg)](https://github.com/a-zou666/codex-supervisor/actions/workflows/ci.yml)
+![Node >=20](https://img.shields.io/badge/node-%3E%3D20-brightgreen)
+![Dependencies 0](https://img.shields.io/badge/dependencies-0-blue)
+![License MIT](https://img.shields.io/badge/license-MIT-lightgrey)
+
+[核心原则](#核心原则) · [快速上手](#快速上手) · [客观验收脚本](#可选客观验收脚本) · [进阶督工](#可选外部督工-skill) · [项目结构](#项目结构)
+
+</div>
+
+---
 
 ## 核心原则
 
-1. **错误要看见、要解释、要解决。** 不要捕获错误后悄悄返回假成功值，也不要只把报错贴给用户就停工。先追到原因，再修复并验证。
-2. **改动大小由根因决定。** 不要因为怕改多而绕开根因；也不要为了“彻底”重写无关代码。`try-catch` 不是禁词：如果接口约定要求处理某类错误，就应正确处理；如果只是吞错或掩盖失败，就应去掉。
-3. **先完成目标，再用证据检查。** 不把没有跑过的测试说成通过；上下文混乱时，先整理已知事实和未完成事项，再开干净会话继续。
+> 它不是“禁止防御代码”的教条清单，也不是要求每个小任务都走复杂流程。先把问题想透、解决好；需要时，再按风险启用工具核对证据。
 
-### 一个例子
+- **错误要看见、要解释、要解决**：反对掩盖故障的静默 `try-catch` 和无依据补丁；契约与安全边界必需的异常处理照常保留。
+- **改动大小由根因决定**：不为了“最小 Diff”把调用链切得支离破碎，也不借机乱改无关文件。
+- **先完成目标，再用证据检查**：遇到报错顺着真实调用链推演根因，最终以实际的 `git diff` 与测试退出码为准，不轻信口头汇报。
 
-不好的做法：
+### 一个例子：吞错假成功 vs 修复根因
 
-```js
-try {
-  return chargeOrder(order);
-} catch {
-  return { paid: true };
+<table>
+<tr>
+<th width="50%">❌ 防御性糊弄（把矛盾藏起来）</th>
+<th width="50%">✅ 正面解决根因（理顺契约）</th>
+</tr>
+<tr>
+<td>
+
+```ts
+// 下游传了非法状态，顺手吞掉报错
+function settleOrder(order: Order) {
+  try {
+    return calcDiscount(order.tier);
+  } catch {
+    return 0; // 单测过了，账算错了
+  }
 }
 ```
 
-这样把真实失败伪装成支付成功。正确做法是查明失败原因并修复；若业务确实要求处理支付异常，就按接口约定返回明确的失败状态，而不是假成功。
+</td>
+<td>
 
-## 可选：客观验收脚本
-
-`scripts/verify-codex-turn.mjs` 是一个可选的事实核查器。按项目风险启用它，可以检查本轮改了哪些文件、指定命令是否成功、是否触发了明确设置的门槛。它**不负责替模型设计方案，也不能单凭 PASS 证明设计正确**；最终仍要结合代码审查、测试覆盖和需求判断。
-
-```bash
-npm test
-node scripts/verify-codex-turn.mjs --cwd . --mode B --touched-files "src/fix.ts,src/fix.test.ts" --cmd "npm test"
+```ts
+// 暴露非法状态，补齐上游契约与边界校验
+function settleOrder(order: Order) {
+  if (!isValidTier(order.tier)) {
+    throw new Error(`Invalid tier: ${order.tier}`);
+  }
+  return calcDiscount(order.tier);
+}
 ```
 
-小任务直接按核心原则协作即可，不必先安装脚本或 Skill。脚本只依赖 Node.js，可直接运行，无需 `npm install`：
+</td>
+</tr>
+</table>
+
+---
+
+## 快速上手
+
+按你的使用方式选一档即可，**直连规则与外部督工无需同时安装**：
+
+| 你想怎么用 | 适合场景 | 怎么接入 |
+| :--- | :--- | :--- |
+| **1. 只用核心规则** | 人类直连 Codex CLI / Desktop 写代码 | 复制 [`rules/codex-direct-agents.md`](rules/codex-direct-agents.md) 到 `~/.codex/AGENTS.md` 或项目根目录 |
+| **2. 加上客观验收脚本** | 核心模块改动，需要独立核对 `git diff` 与测试 | 在每轮结束后按需运行 [`scripts/verify-codex-turn.mjs`](scripts/verify-codex-turn.mjs) |
+| **3. 启用外部督工 Skill** | 用 Claude Code / Cursor / Antigravity 编排 Codex | 安装 [`skills/codex-supervisor/SKILL.md`](skills/codex-supervisor/SKILL.md) 并追加 [`rules/global-rule-snippet.md`](rules/global-rule-snippet.md) |
+
+---
+
+## 可选客观验收脚本
+
+[`scripts/verify-codex-turn.mjs`](scripts/verify-codex-turn.mjs) 是零依赖 Node.js 脚本。它检查工作区改动、可选的禁用模式和验收命令；提供 `--session` 时，还能在连续失败达到阈值后提示重开会话。它只能证明配置的检查项和命令结果，不能单独证明设计正确。
 
 ```bash
-npm test
-node scripts/verify-codex-turn.mjs --help
+node scripts/verify-codex-turn.mjs \
+  --cwd /path/to/repo \
+  --mode B \
+  --session task-001 \
+  --cmd "npm test"
 ```
 
-## 进阶：督工 Skill 与任务模式
+| 退出码 | 含义 | 后续动作 |
+| :---: | :--- | :--- |
+| `0` | **PASS**：配置的检查项和命令通过 | 结合需求与代码审查确认交付 |
+| `2` | **REWORK**：检查未通过，尚未达到失败轮数上限 | 查看 JSON 中的原因并修复 |
+| `3` | **FRESH_SESSION_REQUIRED**：失败轮数达到上限 | 整理现场并在干净会话继续 |
 
-如果你通过 Antigravity、Claude Code、Cursor 等主 AI 委派 Codex，可以使用 [督工 Skill](./skills/codex-supervisor/SKILL.md)。它提供多客户端调用方式和三种任务流程：
+<details>
+<summary>展开查看完整 CLI 参数（按风险按需启用）</summary>
 
-- **Mode A：实现与较大改造**，主 AI 定目标、按需拆批，Codex 自主完成实现。
-- **Mode B：排障、热修与只读审计**，聚焦根因，控制改动范围。
-- **Mode C：多轮优化与打榜**，Codex 根据客观结果自主迭代，主 AI 监测回归和停滞。
+| 参数 | 说明 |
+| :--- | :--- |
+| `--cwd <path>` | 目标仓库目录，默认当前目录 |
+| `--session <id>` | 会话 ID，用于记录连续失败轮数 |
+| `--mode <A\|B>` | A 为实现/重构检查，B 为排障/热修/审计检查 |
+| `--read-only` | 只读审计模式；工作区有改动则失败 |
+| `--touched-files <list>` | 指定本轮改动文件 CSV；传空字符串表示无改动 |
+| `--forbid-pattern <regex>` | 扫描新增代码行，可重复传入 |
+| `--cmd <command>` | 可选；由脚本执行并检查退出码的验收命令 |
+| `--max-test-ratio <0..1>` | Mode A 测试文件占改动文件比例上限 |
+| `--min-code-files <n>` | Mode A 至少需要改动的非测试文件数 |
+| `--max-rounds <n>` | 连续失败达到此值时返回退出码 3，默认 3 |
+| `--reset-session <id>` | 清除指定会话失败计数并退出 |
+| `--help` | 显示帮助 |
 
-这些是进阶工作流，不是使用核心原则的前提。范围限制、测试预算和回滚策略应按风险设置，不应机械套用到所有任务。
+脚本目前没有 `--repo`、`--test-cmd`、Mode C、`--max-files` 或 `--max-lines` 参数；Mode C 是 Skill 的工作流程，不是脚本校验档位。
 
-若你直接使用 Codex CLI 或桌面端，可单独参考 [直连规则](./rules/codex-direct-agents.md)。它与督工 Skill 是两种使用入口；不需要同时安装。
+</details>
 
-## 实测结果与边界
+---
 
-仓库记录了 4 个场景中“纯裸、只装规则、督工加验收”的对照结果，完整指标见[实测报告](./benchmarks/clean-room-benchmarks.md)。报告中的耗时、token、代码量和命令结果是记录到的实验数据；盲评均分是模型依据公开 rubric 给出的评价，**不是客观正确性证明，也不是外部官方认证**。样本只有 4 个场景，结果说明这些案例里发生了什么，不能保证所有项目都会有同样收益。
+## 可选外部督工 Skill
 
-![四个场景的对照结果](./assets/benchmark-4-cards.png)
+当主控 AI 需要把复杂重构、线上热修或竞赛打榜委派给 Codex 时，[`SKILL.md`](skills/codex-supervisor/SKILL.md) 提供三种按需分流模式：
 
-![8 个模型的匿名盲评结果](./assets/judge-heatmap.png)
+- **Mode A（实现与较大改造）**：按根因定范围，必要时重构；不强迫扩大 Diff。
+- **Mode B（外科排障）**：聚焦高风险 Bug 修复与只读审计，控制改动范围。
+- **Mode C（多轮打榜）**：算法与指标迭代，主控提供失分证据并监测回归，不替模型做算法决策。
 
-## 项目文件
+<details>
+<summary>展开查看 Mode A / Mode B 流转图</summary>
 
-- [直连规则](./rules/codex-direct-agents.md)：直接与 Codex 对话时参考。
-- [督工 Skill](./skills/codex-supervisor/SKILL.md)：委派 Codex 时参考，含 Mode A/B/C。
-- [验收脚本](./scripts/verify-codex-turn.mjs)：按需使用的命令与改动核查器。
+<p align="center">
+  <img src="assets/two-modes-flow.png" alt="Mode A / Mode B 流转流程图" width="85%" />
+</p>
 
-想看完整实验数据与评分细节：[打开实测报告](./benchmarks/clean-room-benchmarks.md)
+</details>
+
+---
+
+## 项目结构
+
+```text
+codex-supervisor/
+├── rules/     # Codex 直连规则与主控触发片段
+├── scripts/   # 零依赖客观验收与连续失败熔断脚本
+└── skills/    # Mode A/B/C 外部督工手册
+```
